@@ -439,7 +439,7 @@ class LyrionMusicServerConfigurator extends IPSModuleStrict
             }
             $LMSData->Data = $result->Data;
             return $LMSData;
-        } catch (Exception $exc) {
+        } catch (\Throwable $exc) {
             trigger_error($exc->getMessage(), E_USER_NOTICE);
             return null;
         }

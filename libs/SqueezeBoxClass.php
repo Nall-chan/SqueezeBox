@@ -915,7 +915,7 @@ trait LMSHTMLTable
     {
         $table = '';
         // Kopf der Tabelle erzeugen
-        $table .= '<table style="' . $Config_Table['<table>'] . '">' . PHP_EOL;
+        $table .= '<table style="' . htmlspecialchars((string) ($Config_Table['<table>'] ?? '')) . '">' . PHP_EOL;
         // JS Rückkanal erzeugen
         $table .= '<script type="text/javascript" id="script' . $this->InstanceID . '">
 function xhrGet' . $this->InstanceID . '(o)
@@ -939,7 +939,8 @@ function sendError' . $this->InstanceID . '(data)
 {
 var notify = document.getElementsByClassName("ipsNotifications")[0];
 var newDiv = document.createElement("div");
-newDiv.innerHTML =\'<div style="height:auto; visibility: hidden; overflow: hidden; transition: height 500ms ease-in 0s" class="ipsNotification"><div class="spacer"></div><div class="message icon error" onclick="document.getElementsByClassName(\\\'ipsNotifications\\\')[0].removeChild(this.parentNode);"><div class="ipsIconClose"></div><div class="content"><div class="title">Fehler</div><div class="text">\' + data + \'</div></div></div></div>\';
+newDiv.innerHTML =\'<div style="height:auto; visibility: hidden; overflow: hidden; transition: height 500ms ease-in 0s" class="ipsNotification"><div class="spacer"></div><div class="message icon error" onclick="document.getElementsByClassName(\\\'ipsNotifications\\\')[0].removeChild(this.parentNode);"><div class="ipsIconClose"></div><div class="content"><div class="title">Fehler</div><div class="text"></div></div></div></div>\';
+newDiv.querySelector(".text").textContent = data;
 if (notify.childElementCount === 0)
 	var thisDiv = notify.appendChild(newDiv.firstChild);
 else
@@ -1036,6 +1037,7 @@ sleep(10).then(() => {
                 if (($Config_Rows_Style[$LineIndex] ?? '') != '') {
                     $TrStyle[] = $Config_Rows_Style[$LineIndex];
                 }
+                // eval ist nötig, weil per innerHTML eingefügte Skripte nicht ausgeführt werden; es wird nur das feste Skript der Instanz ausgeführt.
                 // Die ID wird einmal URL-kodiert übertragen; der Webhook erhält sie über $_GET wieder dekodiert.
                 $HTMLData .= '<tr style="' . htmlspecialchars(implode(';', $TrStyle)) . ';" onclick="eval(document.getElementById(\'script' . $this->InstanceID . '\').innerHTML.toString()); window.xhrGet' . $this->InstanceID . '({ url: \'hook/' . $HookPrefix . $this->InstanceID . '?Type=' . rawurlencode($HookType) . '&ID=' . rawurlencode($HookValue) . '&Secret=' . $LineSecret . '\' });">';
 

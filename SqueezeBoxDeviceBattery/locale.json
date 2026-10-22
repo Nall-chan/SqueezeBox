@@ -18,6 +18,7 @@
             "Instance is inactive.": "Instanz ist inaktiv.",
             "Interval to small (<30).": "Intervall zu klein (<30).",
             "Login failed.": "Anmeldung gescheitert.",
+            "Invalid data received from %s.": "Ungültige Daten von %s empfangen.",
             "Address not set.": "Adresse nicht gesetzt.",
             "State": "Status",
             "Device voltage": "Gerätespannung",

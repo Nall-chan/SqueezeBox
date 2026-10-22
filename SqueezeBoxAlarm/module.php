@@ -204,7 +204,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
                 \SqueezeBox\Presentation::Type                 => VARIABLE_PRESENTATION_SLIDER,
                 \SqueezeBox\Presentation::Icon                 => 'clock',
                 \SqueezeBox\Presentation\Slider::Min           => 0,
-                \SqueezeBox\Presentation\Slider::Max           => 600,
+                \SqueezeBox\Presentation\Slider::Max           => 3600,
                 \SqueezeBox\Presentation\Slider::Step          => 1,
                 \SqueezeBox\Presentation\Slider::Digits        => 0,
                 \SqueezeBox\Presentation\Slider::Type          => 5,
@@ -418,63 +418,18 @@ class SqueezeboxAlarm extends IPSModuleStrict
             case \SqueezeBox\Alarm\Variables::SnoozeSeconds:
                 $LMSResponse = new \SqueezeBox\LMSData(['playerpref', 'alarmSnoozeSeconds'], '?');
                 break;
-            case 'AlarmPlaylistName0':
-            case 'AlarmPlaylistName1':
-            case 'AlarmPlaylistName2':
-            case 'AlarmPlaylistName3':
-            case 'AlarmPlaylistName4':
-            case 'AlarmPlaylistName5':
-            case 'AlarmPlaylistName6':
-            case 'AlarmPlaylistName7':
-            case 'AlarmPlaylistName8':
-            case 'AlarmPlaylistName9':
-            case 'AlarmRepeat0':
-            case 'AlarmRepeat1':
-            case 'AlarmRepeat2':
-            case 'AlarmRepeat3':
-            case 'AlarmRepeat4':
-            case 'AlarmRepeat5':
-            case 'AlarmRepeat6':
-            case 'AlarmRepeat7':
-            case 'AlarmRepeat8':
-            case 'AlarmRepeat9':
-            case 'AlarmVolume0':
-            case 'AlarmVolume1':
-            case 'AlarmVolume2':
-            case 'AlarmVolume3':
-            case 'AlarmVolume4':
-            case 'AlarmVolume5':
-            case 'AlarmVolume6':
-            case 'AlarmVolume7':
-            case 'AlarmVolume8':
-            case 'AlarmVolume9':
+            default:
+                $AlarmIdent = $this->SplitAlarmIdent($Ident);
+                if ($AlarmIdent === null) {
+                    trigger_error($this->Translate('Ident not valid'), E_USER_NOTICE);
+                    return false;
+                }
+                if (in_array($AlarmIdent[0], [\SqueezeBox\Alarm\Variables::AlarmShuffle, \SqueezeBox\Alarm\Variables::AlarmState], true)) {
+                    trigger_error($this->Translate('Sorry this request is unsupported by LMS.'), E_USER_NOTICE);
+                    return false;
+                }
                 $LMSResponse = new \SqueezeBox\LMSData('alarms', ['0', '10', 'filter:all']);
                 break;
-            case 'AlarmShuffle0':
-            case 'AlarmShuffle1':
-            case 'AlarmShuffle2':
-            case 'AlarmShuffle3':
-            case 'AlarmShuffle4':
-            case 'AlarmShuffle5':
-            case 'AlarmShuffle6':
-            case 'AlarmShuffle7':
-            case 'AlarmShuffle8':
-            case 'AlarmShuffle9':
-            case 'AlarmState0':
-            case 'AlarmState1':
-            case 'AlarmState2':
-            case 'AlarmState3':
-            case 'AlarmState4':
-            case 'AlarmState5':
-            case 'AlarmState6':
-            case 'AlarmState7':
-            case 'AlarmState8':
-            case 'AlarmState9':
-                trigger_error($this->Translate('Sorry this request is unsupported by LMS.'), E_USER_NOTICE);
-                return false;
-            default:
-                trigger_error($this->Translate('Ident not valid'), E_USER_NOTICE);
-                return false;
         }
         $LMSResponse = $this->SendDirect($LMSResponse);
         if ($LMSResponse == null) {
@@ -909,69 +864,61 @@ class SqueezeboxAlarm extends IPSModuleStrict
             case \SqueezeBox\Alarm\Variables::SnoozeSeconds:
                 $result = $this->SetSnoozeSeconds((int) $Value);
                 break;
-            case 'AlarmShuffle0':
-            case 'AlarmShuffle1':
-            case 'AlarmShuffle2':
-            case 'AlarmShuffle3':
-            case 'AlarmShuffle4':
-            case 'AlarmShuffle5':
-            case 'AlarmShuffle6':
-            case 'AlarmShuffle7':
-            case 'AlarmShuffle8':
-            case 'AlarmShuffle9':
-                $Index = (int) substr($Ident, -1);
-                $result = $this->SetShuffle($Index, (int) $Value);
-                break;
-            case 'AlarmRepeat0':
-            case 'AlarmRepeat1':
-            case 'AlarmRepeat2':
-            case 'AlarmRepeat3':
-            case 'AlarmRepeat4':
-            case 'AlarmRepeat5':
-            case 'AlarmRepeat6':
-            case 'AlarmRepeat7':
-            case 'AlarmRepeat8':
-            case 'AlarmRepeat9':
-                $Index = (int) substr($Ident, -1);
-                $result = $this->SetRepeat($Index, (bool) $Value);
-                break;
-            case 'AlarmVolume0':
-            case 'AlarmVolume1':
-            case 'AlarmVolume2':
-            case 'AlarmVolume3':
-            case 'AlarmVolume4':
-            case 'AlarmVolume5':
-            case 'AlarmVolume6':
-            case 'AlarmVolume7':
-            case 'AlarmVolume8':
-            case 'AlarmVolume9':
-                $Index = (int) substr($Ident, -1);
-                $result = $this->SetVolume($Index, (int) $Value);
-                break;
-            case 'AlarmState0':
-            case 'AlarmState1':
-            case 'AlarmState2':
-            case 'AlarmState3':
-            case 'AlarmState4':
-            case 'AlarmState5':
-            case 'AlarmState6':
-            case 'AlarmState7':
-            case 'AlarmState8':
-            case 'AlarmState9':
-                $Index = (int) substr($Ident, -1);
-                if ($Value == 0) {
-                    $result = $this->AlarmStop();
-                } elseif ($Value == 1) {
-                    $result = $this->AlarmSnooze();
-                } else {
-                    $result = true;
+            default:
+                $AlarmIdent = $this->SplitAlarmIdent($Ident);
+                if ($AlarmIdent === null) {
+                    trigger_error($this->Translate('Invalid ident'), E_USER_NOTICE);
+                    return false;
+                }
+                [$Prefix, $Index] = $AlarmIdent;
+                switch ($Prefix) {
+                    case \SqueezeBox\Alarm\Variables::AlarmShuffle:
+                        $result = $this->SetShuffle($Index, (int) $Value);
+                        break;
+                    case \SqueezeBox\Alarm\Variables::AlarmRepeat:
+                        $result = $this->SetRepeat($Index, (bool) $Value);
+                        break;
+                    case \SqueezeBox\Alarm\Variables::AlarmVolume:
+                        $result = $this->SetVolume($Index, (int) $Value);
+                        break;
+                    case \SqueezeBox\Alarm\Variables::AlarmState:
+                        if ($Value == 0) {
+                            $result = $this->AlarmStop();
+                        } elseif ($Value == 1) {
+                            $result = $this->AlarmSnooze();
+                        } else {
+                            $result = true;
+                        }
+                        break;
+                    default:
+                        trigger_error($this->Translate('Invalid ident'), E_USER_NOTICE);
+                        return false;
                 }
                 break;
-            default:
-                trigger_error($this->Translate('Invalid ident'), E_USER_NOTICE);
-                return false;
         }
         return $result;
+    }
+
+    /**
+     * SplitAlarmIdent
+     * Zerlegt den Ident einer Wecker-Statusvariable in Präfix und Index (z.B. 'AlarmRepeat3' in ['AlarmRepeat', 3]).
+     *
+     * @param string $Ident Der Ident der Statusvariable.
+     * @return ?array [string Präfix, int Index] oder null, wenn der Ident keiner Wecker-Variable entspricht.
+     */
+    private function SplitAlarmIdent(string $Ident): ?array
+    {
+        $Prefixes = [
+            \SqueezeBox\Alarm\Variables::AlarmPlaylistName,
+            \SqueezeBox\Alarm\Variables::AlarmRepeat,
+            \SqueezeBox\Alarm\Variables::AlarmShuffle,
+            \SqueezeBox\Alarm\Variables::AlarmState,
+            \SqueezeBox\Alarm\Variables::AlarmVolume
+        ];
+        if (preg_match('/^(' . implode('|', $Prefixes) . ')([0-9])$/', $Ident, $Match) !== 1) {
+            return null;
+        }
+        return [$Match[1], (int) $Match[2]];
     }
 
     /**

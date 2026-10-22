@@ -29,6 +29,7 @@
                     "items": [
                         {
                             "type": "ColumnLayout",
+                            "width": "300px",
                             "items": [
                                 {
                                     "name": "enableBass",

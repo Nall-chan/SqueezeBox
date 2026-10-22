@@ -34,4 +34,30 @@ class InstanceTest extends ModuleTestCase
         $iid = $this->createInstance(self::AlarmID, ['Address' => self::PlayerAddress]);
         $this->assertArrayHasKey('EnableAll', $this->values($iid));
     }
+
+    /** Idents der Wecker-Variablen werden in Präfix und Index zerlegt. */
+    public function testAlarmSplitIdent(): void
+    {
+        $iid = $this->createInstance(self::AlarmID, ['Address' => self::PlayerAddress]);
+        $Split = new ReflectionMethod(IPS\InstanceManager::getInstanceInterface($iid), 'SplitAlarmIdent');
+        $Module = IPS\InstanceManager::getInstanceInterface($iid);
+        foreach ([\SqueezeBox\Alarm\Variables::AlarmPlaylistName, \SqueezeBox\Alarm\Variables::AlarmRepeat, \SqueezeBox\Alarm\Variables::AlarmShuffle, \SqueezeBox\Alarm\Variables::AlarmState, \SqueezeBox\Alarm\Variables::AlarmVolume] as $Prefix) {
+            foreach ([0, 5, 9] as $Index) {
+                $this->assertSame([$Prefix, $Index], $Split->invoke($Module, $Prefix . $Index));
+            }
+        }
+        foreach (['AlarmRepeat', 'AlarmRepeat10', 'AlarmRepeatX', 'XAlarmRepeat1', 'Timeout', ''] as $Invalid) {
+            $this->assertNull($Split->invoke($Module, $Invalid), $Invalid);
+        }
+    }
+
+    /** RequestState: ungültige und vom LMS nicht unterstützte Idents werden gemeldet. */
+    public function testAlarmRequestStateIdents(): void
+    {
+        $iid = $this->createInstance(self::AlarmID, ['Address' => self::PlayerAddress]);
+        $this->assertFalse($this->call($iid, 'RequestState', 'Unbekannt'));
+        $this->assertFalse($this->call($iid, 'RequestState', 'AlarmShuffle3'));
+        $this->assertFalse($this->call($iid, 'RequestState', 'AlarmState0'));
+        $this->assertCount(3, $this->Errors);
+    }
 }

@@ -608,46 +608,67 @@ class SqueezeboxBattery extends IPSModuleStrict
         // charger_state 1 = kein Akku, 2 = Leerlauf, 3 = Entladen, Bit 8 = Laden, 3 | (1 << 5) = Akku fast leer.
         // Annahmen ohne Quelle (plausibel mit Live-Werten und Mitschnitt in Lyrion Bug 12598):
         // power_mode-Bereiche, Spannungen in mV (/1000, Netzteil 18 V), battery_temperature in 1/32 °C.
-        $PowerMode = (int) $ssh->exec('cat /sys/class/i2c-adapter/i2c-1/1-0010/power_mode');
-        $this->SendDebug('PowerMode', $PowerMode, 0);
-        $this->SetValueInteger(\SqueezeBox\Battery\Variables::State, $PowerMode);
-        if ($PowerMode == 5) {
-            $this->SetValueFloat(\SqueezeBox\Battery\Variables::WallVoltage, 0);
-        } else {
-            $WallVoltage = round((int) $ssh->exec('cat /sys/class/i2c-adapter/i2c-1/1-0010/wall_voltage') / 1000, 1);
-            $this->SetValueFloat(\SqueezeBox\Battery\Variables::WallVoltage, $WallVoltage);
+        // Erst alle Werte einlesen und prüfen, danach gesammelt schreiben. Fehlt ein Pflichtwert, bleiben alle Variablen unverändert.
+        $PowerMode = $this->ReadSysfs($ssh, 'power_mode');
+        $WallVoltage = null;
+        if ($PowerMode !== null && $PowerMode != 5) {
+            $WallVoltage = $this->ReadSysfs($ssh, 'wall_voltage');
+        }
+        $SysVoltage = $this->ReadSysfs($ssh, 'sys_voltage');
+        $ChargeState = $this->ReadSysfs($ssh, 'charger_state');
+        $Battery = [];
+        if ($ChargeState !== null && $ChargeState != 1) {
+            foreach (['battery_capacity', 'battery_charge', 'battery_temperature', 'battery_voltage', 'battery_vmon1_voltage', 'battery_vmon2_voltage'] as $Name) {
+                $Battery[$Name] = $this->ReadSysfs($ssh, $Name);
+            }
+        }
+        $ssh->disconnect();
+        $this->SendDebug('Disconnect', '', 0);
+
+        $Valid = ($PowerMode !== null) && ($SysVoltage !== null) && ($ChargeState !== null);
+        if ($Valid && ($PowerMode != 5)) {
+            $Valid = ($WallVoltage !== null);
+        }
+        if ($Valid && ($ChargeState != 1)) {
+            $Valid = ($Battery['battery_capacity'] !== null) && ($Battery['battery_capacity'] > 0) && ($Battery['battery_charge'] !== null);
+        }
+        if (!$Valid) {
+            // Variablen behalten ihren letzten Wert.
+            $this->SendDebug('Invalid data', 'Required value missing', 0);
+            $this->SetStatus(IS_EBASE + 1);
+            return sprintf($this->Translate('Invalid data received from %s.'), $Address);
         }
 
-        $SysVoltage = round((float) $ssh->exec('cat /sys/class/i2c-adapter/i2c-1/1-0010/sys_voltage') / 1000, 1);
+        $this->SendDebug('PowerMode', $PowerMode, 0);
+        $this->SetValueInteger(\SqueezeBox\Battery\Variables::State, (int) $PowerMode);
+        $this->SetValueFloat(\SqueezeBox\Battery\Variables::WallVoltage, $PowerMode == 5 ? 0.0 : round($WallVoltage / 1000, 1));
         $this->SendDebug('SysVoltage', $SysVoltage, 0);
-        $this->SetValueFloat(\SqueezeBox\Battery\Variables::SysVoltage, $SysVoltage);
-        $ChargeState = (int) $ssh->exec('cat /sys/class/i2c-adapter/i2c-1/1-0010/charger_state');
+        $this->SetValueFloat(\SqueezeBox\Battery\Variables::SysVoltage, round($SysVoltage / 1000, 1));
         $this->SendDebug('ChargeState', $ChargeState, 0);
-        $this->SetValueInteger(\SqueezeBox\Battery\Variables::ChargeState, $ChargeState);
+        $this->SetValueInteger(\SqueezeBox\Battery\Variables::ChargeState, (int) $ChargeState);
         if ($ChargeState != 1) {
-            $BatteryCapacity = (int) $ssh->exec('cat /sys/class/i2c-adapter/i2c-1/1-0010/battery_capacity');
+            $BatteryCapacity = (int) $Battery['battery_capacity'];
             $this->SendDebug('BatteryCapacity', $BatteryCapacity, 0);
             $this->SetValueInteger(\SqueezeBox\Battery\Variables::BatteryCapacity, $BatteryCapacity);
-            $BatteryCharge = (int) $ssh->exec('cat /sys/class/i2c-adapter/i2c-1/1-0010/battery_charge');
-            $this->SendDebug('BatteryCharge', $BatteryCharge, 0);
-            // Anteil 0 bis 1, die Darstellung zeigt Prozent. Bisher fest durch 2000 (Kapazität des Original-Akkus) geteilt.
-            if ($BatteryCapacity > 0) {
-                $BatteryLevel = min($BatteryCharge / $BatteryCapacity, 1);
-                $this->SendDebug('BatteryLevel', $BatteryLevel, 0);
-                $this->SetValueFloat(\SqueezeBox\Battery\Variables::BatteryLevel, $BatteryLevel);
+            // Anteil 0 bis 1, die Darstellung zeigt Prozent.
+            $BatteryLevel = max(0.0, min($Battery['battery_charge'] / $BatteryCapacity, 1));
+            $this->SendDebug('BatteryLevel', $BatteryLevel, 0);
+            $this->SetValueFloat(\SqueezeBox\Battery\Variables::BatteryLevel, $BatteryLevel);
+            // Optionale Werte: fehlt einer, behält die Variable ihren letzten Wert.
+            $Optional = [
+                'battery_temperature'   => [\SqueezeBox\Battery\Variables::BatteryTemperature, 32],
+                'battery_voltage'       => [\SqueezeBox\Battery\Variables::BatteryVoltage, 1000],
+                'battery_vmon1_voltage' => [\SqueezeBox\Battery\Variables::BatteryVMon1, 1000],
+                'battery_vmon2_voltage' => [\SqueezeBox\Battery\Variables::BatteryVMon2, 1000]
+            ];
+            foreach ($Optional as $Name => [$Ident, $Divisor]) {
+                if ($Battery[$Name] === null) {
+                    continue;
+                }
+                $Value = round($Battery[$Name] / $Divisor, 1);
+                $this->SendDebug($Name, $Value, 0);
+                $this->SetValueFloat($Ident, $Value);
             }
-            $BatteryTemperature = round((float) $ssh->exec('cat /sys/class/i2c-adapter/i2c-1/1-0010/battery_temperature') / 32, 1);
-            $this->SendDebug('BatteryTemperature', $BatteryTemperature, 0);
-            $this->SetValueFloat(\SqueezeBox\Battery\Variables::BatteryTemperature, $BatteryTemperature);
-            $BatteryVoltage = round((float) $ssh->exec('cat /sys/class/i2c-adapter/i2c-1/1-0010/battery_voltage') / 1000, 1);
-            $this->SendDebug('BatteryVoltage', $BatteryVoltage, 0);
-            $this->SetValueFloat(\SqueezeBox\Battery\Variables::BatteryVoltage, $BatteryVoltage);
-            $BatteryVMon1 = round((float) $ssh->exec('cat /sys/class/i2c-adapter/i2c-1/1-0010/battery_vmon1_voltage') / 1000, 1);
-            $this->SendDebug('BatteryVMon1', $BatteryVMon1, 0);
-            $this->SetValueFloat(\SqueezeBox\Battery\Variables::BatteryVMon1, $BatteryVMon1);
-            $BatteryVMon2 = round((float) $ssh->exec('cat /sys/class/i2c-adapter/i2c-1/1-0010/battery_vmon2_voltage') / 1000, 1);
-            $this->SendDebug('BatteryVMon2', $BatteryVMon2, 0);
-            $this->SetValueFloat(\SqueezeBox\Battery\Variables::BatteryVMon2, $BatteryVMon2);
         } else {
             $this->SetValueFloat(\SqueezeBox\Battery\Variables::BatteryLevel, 0.0);
             $this->SetValueInteger(\SqueezeBox\Battery\Variables::BatteryCapacity, 0);
@@ -657,9 +678,25 @@ class SqueezeboxBattery extends IPSModuleStrict
             $this->SetValueFloat(\SqueezeBox\Battery\Variables::BatteryVMon2, 0.0);
         }
 
-        $ssh->disconnect();
-        $this->SendDebug('Disconnect', '', 0);
         $this->SetStatus(IS_ACTIVE);
         return '';
+    }
+
+    /**
+     * ReadSysfs
+     * Liest einen numerischen Wert aus dem sysfs des MSP430.
+     *
+     * @param  \phpseclib\Net\SSH2 $ssh
+     * @param  string $Name Dateiname unterhalb von /sys/class/i2c-adapter/i2c-1/1-0010/.
+     * @return ?float Der Wert oder null, wenn die Antwort leer oder nicht numerisch ist.
+     */
+    private function ReadSysfs(\phpseclib\Net\SSH2 $ssh, string $Name): ?float
+    {
+        $Raw = trim((string) $ssh->exec('cat /sys/class/i2c-adapter/i2c-1/1-0010/' . $Name));
+        if (!is_numeric($Raw)) {
+            $this->SendDebug($Name, 'Invalid value: ' . substr($Raw, 0, 40), 0);
+            return null;
+        }
+        return (float) $Raw;
     }
 }

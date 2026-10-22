@@ -282,6 +282,55 @@ class LibraryClassesTest extends TestCase
         $this->assertSame(23415, $Alarm->Time);
     }
 
+    /** Jede der 128 Kombinationen von Wochentagen bleibt bei der Umrechnung IPS → LMS → IPS erhalten. */
+    public function testAlarmDowRoundTrip(): void
+    {
+        $Alarm = new LSA_Alarm(['Id' => 'ba83a018', 'Time' => 0, 'Volume' => 20]);
+        for ($Mask = 0; $Mask < 128; $Mask++) {
+            $Alarm->IpsToDow($Mask);
+            $this->assertSame($Mask, $Alarm->DowToIps(), 'Maske ' . $Mask);
+        }
+        // IPS: Bit 0 = Montag, LMS: 1 = Montag; Sonntag ist IPS Bit 6 und LMS 0.
+        $Alarm->IpsToDow(0b0000001);
+        $this->assertSame('1', $Alarm->Dow);
+        $Alarm->IpsToDow(0b0100000);
+        $this->assertSame('6', $Alarm->Dow);
+        $Alarm->IpsToDow(0b1100000);
+        $this->assertSame('0,6', $Alarm->Dow);
+    }
+
+    public function testAlarmAddDelDow(): void
+    {
+        $Alarm = new LSA_Alarm(['Id' => 'ba83a018', 'Time' => 0, 'Volume' => 20]);
+        $Alarm->IpsToDow(0);
+        $Alarm->AddDow(3);
+        $Alarm->AddDow(1);
+        $Alarm->AddDow(3);
+        $this->assertSame('1,3', $Alarm->Dow);
+        $Alarm->DelDow(2);
+        $this->assertSame('1,3', $Alarm->Dow);
+        $Alarm->DelDow(1);
+        $this->assertSame('3', $Alarm->Dow);
+        $Alarm->DelDow(3);
+        $this->assertSame('', $Alarm->Dow);
+        $Alarm->DelDow(3);
+        $this->assertSame('', $Alarm->Dow);
+    }
+
+    public function testAlarmTimeBounds(): void
+    {
+        $Alarm = new LSA_Alarm(['Id' => 'ba83a018', 'Time' => 86399, 'Volume' => 20]);
+        $this->assertSame(['Second' => 59, 'Minute' => 59, 'Hour' => 23], $Alarm->TimeToArray());
+        $Alarm->ArrayToTime([0, 0, 0]);
+        $this->assertSame(0, $Alarm->Time);
+        $this->assertSame(['Second' => 0, 'Minute' => 0, 'Hour' => 0], $Alarm->TimeToArray());
+        // Hin- und Rückweg ergeben die gleiche Zeit.
+        $Alarm->ArrayToTime([13, 45, 30]);
+        $Time = $Alarm->TimeToArray();
+        $Alarm->ArrayToTime([$Time['Hour'], $Time['Minute'], $Time['Second']]);
+        $this->assertSame(49530, $Alarm->Time);
+    }
+
     public function testAlarmList(): void
     {
         $Response = new \SqueezeBox\LMSResponse(self::$Responses['alarms']);
