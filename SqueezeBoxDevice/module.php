@@ -567,10 +567,13 @@ class Squeezebox extends IPSModuleStrict
             \SqueezeBox\Device\Variables::Position,
             $this->Translate('Position'),
             [
-                \SqueezeBox\Presentation::Type => VARIABLE_PRESENTATION_DURATION
+                \SqueezeBox\Presentation::Type              => VARIABLE_PRESENTATION_VALUE_INPUT,
+                \SqueezeBox\Presentation\ValueInput::Prefix => '',
+                \SqueezeBox\Presentation\ValueInput::Suffix => $this->Translate(' sec')
             ],
             29
         );
+        $this->EnableAction(\SqueezeBox\Device\Variables::Position);
         $this->RegisterVariableInteger(
             \SqueezeBox\Device\Variables::Shuffle,
             $this->Translate('Shuffle'),
@@ -733,7 +736,7 @@ class Squeezebox extends IPSModuleStrict
             '~Progress',
             26
         );
-        $this->DisableAction(\SqueezeBox\Device\Variables::Position2);
+        $this->_RefreshPositionAction();
         if ($this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnableSleepTimer)) {
             $this->RegisterVariableInteger(
                 \SqueezeBox\Device\Variables::SleepTimer,
@@ -3318,6 +3321,13 @@ class Squeezebox extends IPSModuleStrict
                 $Time = ($this->DurationRAW / 100) * (int) $Value;
                 $result = $this->SetPosition(intval($Time));
                 break;
+            case \SqueezeBox\Device\Variables::Position:
+                if (!$this->isSeekable || ($this->DurationRAW <= 0)) {
+                    trigger_error($this->Translate('Position can only be set for seekable tracks'), E_USER_NOTICE);
+                    return false;
+                }
+                $result = $this->SetPosition((int) $Value);
+                break;
             case \SqueezeBox\Device\Variables::Index:
                 $result = $this->GoToTrack((int) $Value);
                 break;
@@ -4229,6 +4239,7 @@ class Squeezebox extends IPSModuleStrict
     /**
      * _RefreshPositionAction
      * Position2 ist nur bedienbar, wenn der Titel seekable ist und eine Dauer hat (keine Streams).
+     * Position bleibt immer bedienbar, meldet bei nicht durchsuchbaren Titeln aber einen Fehler (siehe RequestAction).
      *
      * @return void
      */

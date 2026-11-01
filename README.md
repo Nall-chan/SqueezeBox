@@ -146,6 +146,19 @@ Der Datenaustausch erfolgt mit einem Objekt vom Typ `LMSData`:
 
 ### 2. Changelog
 
+**Version 4.22:**  
+
+> [!IMPORTANT]
+> Die Statusvariable `Spielzeit` (Ident `Position`, Sekunden) verwendet jetzt die Darstellung `Werteingabe` mit dem Suffix `sek` statt der Darstellung `Dauer`. Eigene Anpassungen an der Darstellung gehen dabei verloren.
+
+**Geändertes Verhalten**  
+
+- Player: `Spielzeit` wird als Zahl mit dem Suffix `sek` angezeigt (bisher als Dauer `h:mm`), damit sie bedienbar sein kann.  
+
+**Fehlerbehebungen**  
+
+- Player: Die Variable `Spielzeit` (Ident `Position`, Sekunden) ist wieder bedienbar. Dies funktionierte seit Version 4.11 nicht mehr, und Aktionen darauf lieferten die Meldung „Ungültiger Ident Position“. Bei Titeln, die nicht durchsuchbar sind (Streams), meldet die Aktion einen Fehler.  
+
 **Version 4.21:**  
 
 - Batterie: Unvollständige oder ungültige Antworten des Players setzen keine Werte mehr auf 0. Die Variablen behalten ihren letzten Wert, die Instanz meldet einen Fehler.  

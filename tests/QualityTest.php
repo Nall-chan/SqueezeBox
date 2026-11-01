@@ -24,6 +24,7 @@ class QualityTest extends TestCase
         \SqueezeBox\Presentation\Slider::class     => 'SLIDER',
         \SqueezeBox\Presentation\Enum::class       => 'ENUMERATION',
         \SqueezeBox\Presentation\Value::class      => 'VALUE_PRESENTATION',
+        \SqueezeBox\Presentation\ValueInput::class => 'VALUE_INPUT',
         \SqueezeBox\Presentation\HTML::class       => 'WEB_CONTENT',
         \SqueezeBox\Presentation\Duration::class   => 'DURATION',
     ];

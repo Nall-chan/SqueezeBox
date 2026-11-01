@@ -117,6 +117,13 @@ namespace SqueezeBox\Presentation{
         public const Color = 'ColorValue';
     }
 
+    class ValueInput
+    {
+        public const Prefix = 'PREFIX';
+        public const Suffix = 'SUFFIX';
+        public const Multiline = 'MULTILINE';
+    }
+
     class HTML
     {
         public const Type = 'HTML_TYPE';

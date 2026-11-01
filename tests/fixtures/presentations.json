@@ -682,5 +682,27 @@
                 3
             ]
         }
+    },
+    "VALUE_INPUT": {
+        "guid": "{6F477326-1683-A2FD-D2E7-477F366ECB62}",
+        "presentationParameters": {
+            "MULTILINE": {
+                "default": false,
+                "type": 0
+            },
+            "PREFIX": {
+                "default": "",
+                "type": 3
+            },
+            "SUFFIX": {
+                "default": "",
+                "type": 3
+            }
+        },
+        "restrictions": {
+            "objectType": [2],
+            "requestAction": true,
+            "variableType": [1, 2, 3]
+        }
     }
 }

@@ -94,6 +94,7 @@
             "treble control not enabled": "Hochtonregler nicht aktiviert",
             "pitch control not enabled": "Tonhöhenregler nicht aktiviert",
             "Value greater as duration": "Value größer als die Dauer",
+            "Position can only be set for seekable tracks": "Die Position kann nur bei durchsuchbaren Titeln gesetzt werden",
             "Error on move song in playlist.": "Fehler beim verschieben des Song in der Playlist.",
             "Error delete song from playlist.": "Fehler beim löschen des Song aus der Playlist.",
             "Playlist not found.": "Playlist nicht gefunden,",

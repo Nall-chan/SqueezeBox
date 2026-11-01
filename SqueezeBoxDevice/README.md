@@ -134,7 +134,7 @@ Variablen, die nur mit einer Option aus [4. Einrichten](#4-einrichten-der-instan
 | Stilrichtung             |    string    | Genre          | Stilrichtung des aktuellen Titels.                                                                                                       |
 | Dauer                    |   integer    | Duration       | Dauer des aktuellen Titels in Sekunden.                                                                                                  |
 | Dauer als Text           |    string    | DurationText   | Optional, abgekündigt. Dauer als Text.                                                                                                   |
-| Spielzeit                |   integer    | Position       | Aktuelle Position im Titel in Sekunden.                                                                                                  |
+| Spielzeit                |   integer    | Position       | Aktuelle Position im Titel in Sekunden (Werteingabe mit Suffix `sek`). Bedienbar; bei nicht durchsuchbaren Titeln (Streams) meldet die Aktion einen Fehler. |
 | Spielzeit als Text       |    string    | PositionText   | Optional, abgekündigt. Aktuelle Position als Text.                                                                                       |
 | Position                 |    float     | Position2      | Aktuelle Position im Titel in Prozent. Bei Streams `0` und nicht bedienbar.                                                              |
 | Signalstärke             |   integer    | Signalstrength | Optional. WLAN-Signalstärke des Players.                                                                                                 |
@@ -291,6 +291,7 @@ bool LSQ_SetPosition(int $InstanzID, int $Value);
 ```
 
 Springt im aktuellen Titel auf die Zeit `$Value` in Sekunden.  
+Dieselbe Funktion führt die Aktion auf der Statusvariable `Spielzeit` aus; dabei wird zusätzlich ein nicht durchsuchbarer Titel (Stream) mit einer Fehlermeldung abgelehnt.  
 Ein Wert größer als die Dauer des Titels wird abgelehnt.  
 Liefert `true` bei Erfolg, sonst `false`.  
 
