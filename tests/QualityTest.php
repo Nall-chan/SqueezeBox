@@ -76,6 +76,22 @@ class QualityTest extends TestCase
         $this->assertContains(\SqueezeBox\Presentation::Icon, $this->parameterNames($Presentations['SLIDER']));
     }
 
+    /** Jede Variablendefinition der Module übergibt nur Parameter, die ihre Darstellung kennt (Symcon meldet sonst eine Warnung). */
+    public function testPresentationDefinitions(): void
+    {
+        $Presentations = json_decode(file_get_contents(__DIR__ . '/fixtures/presentations.json'), true);
+        // Gegenprobe: ICON gibt es bei der Darstellung Dauer nicht.
+        $Sample = "[\\SqueezeBox\\Presentation::Icon => 'x', \\SqueezeBox\\Presentation::Type => VARIABLE_PRESENTATION_DURATION]";
+        $this->assertSame(['Zeile 1: \SqueezeBox\Presentation::Icon ist kein Parameter von DURATION'], $this->undefinedParameters($Sample, $Presentations));
+        $Definitions = 0;
+        foreach (glob(dirname(__DIR__) . '/*/module.php') as $ModuleFile) {
+            $Code = file_get_contents($ModuleFile);
+            $Definitions += substr_count($Code, 'Presentation::Type =>');
+            $this->assertSame([], $this->undefinedParameters($Code, $Presentations), basename(dirname($ModuleFile)));
+        }
+        $this->assertGreaterThan(0, $Definitions, 'Keine Darstellungs-Definition gefunden');
+    }
+
     /** F8: Alle Texte aus Translate() und form.json sind in der locale.json des Moduls übersetzt. */
     public function testTranslations(): void
     {
@@ -120,6 +136,64 @@ class QualityTest extends TestCase
             }
         }
         return array_unique($Names);
+    }
+
+    /**
+     * Sucht in PHP-Code alle Darstellungs-Definitionen (Arrays mit Presentation::Type) und liefert
+     * die Parameter der obersten Ebene, die die jeweilige Darstellung nicht kennt.
+     *
+     * @return string[] Meldungen mit Zeilennummer.
+     */
+    private function undefinedParameters(string $Code, array $Presentations): array
+    {
+        $Errors = [];
+        $Length = strlen($Code);
+        preg_match_all('/Presentation::Type\s*=>\s*VARIABLE_PRESENTATION_(\w+)/', $Code, $Matches, PREG_OFFSET_CAPTURE);
+        foreach ($Matches[1] as [$Name, $Offset]) {
+            $Line = substr_count($Code, "\n", 0, $Offset) + 1;
+            if (!isset($Presentations[$Name])) {
+                $Errors[] = 'Zeile ' . $Line . ': Darstellung ' . $Name . ' fehlt in presentations.json';
+                continue;
+            }
+            $Known = $this->parameterNames($Presentations[$Name]);
+            $Known[] = \SqueezeBox\Presentation::Type;
+            // Rückwärts bis zur öffnenden Klammer des umgebenden Arrays.
+            $Depth = 0;
+            for ($Start = $Offset; $Start > 0; $Start--) {
+                if ($Code[$Start] === ']') {
+                    $Depth++;
+                } elseif ($Code[$Start] === '[') {
+                    if ($Depth === 0) {
+                        break;
+                    }
+                    $Depth--;
+                }
+            }
+            // Vorwärts alle Schlüssel der obersten Ebene einsammeln.
+            $Keys = [];
+            $Depth = 0;
+            for ($Pos = $Start; $Pos < $Length; $Pos++) {
+                if ($Code[$Pos] === '[') {
+                    $Depth++;
+                } elseif ($Code[$Pos] === ']') {
+                    if (--$Depth === 0) {
+                        break;
+                    }
+                } elseif (($Depth === 1) && preg_match('/\G(\\\\SqueezeBox\\\\Presentation(?:\\\\\w+)?::\w+)\s*=>/', $Code, $Match, 0, $Pos)) {
+                    $Keys[] = $Match[1];
+                    $Pos += strlen($Match[0]) - 1;
+                }
+            }
+            if (!in_array('\SqueezeBox\Presentation::Type', $Keys, true)) {
+                $Errors[] = 'Zeile ' . $Line . ': Definition nicht lesbar';
+            }
+            foreach ($Keys as $Constant) {
+                if (!in_array(constant($Constant), $Known, true)) {
+                    $Errors[] = 'Zeile ' . $Line . ': ' . $Constant . ' ist kein Parameter von ' . $Name;
+                }
+            }
+        }
+        return $Errors;
     }
 
     /**

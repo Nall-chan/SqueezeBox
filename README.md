@@ -146,6 +146,10 @@ Der Datenaustausch erfolgt mit einem Objekt vom Typ `LMSData`:
 
 ### 2. Changelog
 
+**Version 4.23:**  
+
+- Player: Die Variable `Ausschalten in` konnte beim Anlegen und beim Start der Instanz die Fehlermeldung „Parameter ICON is not defined for this presentation“ im Log erzeugen.  
+
 **Version 4.22:**  
 
 > [!IMPORTANT]

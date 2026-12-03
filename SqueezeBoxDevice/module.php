@@ -786,7 +786,6 @@ class Squeezebox extends IPSModuleStrict
                 \SqueezeBox\Device\Variables::SleepTimeout,
                 $this->Translate('Switch off in'),
                 [
-                    \SqueezeBox\Presentation::Icon => 'face-sleeping', // Warum kein Icon bei Dauer?
                     \SqueezeBox\Presentation::Type => VARIABLE_PRESENTATION_DURATION,
                 ],
                 33
