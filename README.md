@@ -25,6 +25,7 @@ Lyrion Music Server.
   - [Lyrion Music Server (Splitter)](#lyrion-music-server-splitter)
   - [SqueezeBox Player](#squeezebox-player)
   - [Squeezebox Alarm (Wecker)](#squeezebox-alarm-wecker)
+  - [Squeezebox Playlist](#squeezebox-playlist)
   - [Squeezebox Battery](#squeezebox-battery)
 - [5. Anhang](#5-anhang)
   - [1. GUID der Module](#1-guid-der-module)
@@ -38,7 +39,10 @@ Lyrion Music Server.
 - Steuern und Darstellen von Playern (Squeezebox und andere Player am LMS) in der Kachel-Visualisierung und im WebFront, inklusive Playlist, Cover und Synchronisierung.  
 - Verwalten der Wecker einer Squeezebox.  
 - Auslesen von Server-Informationen, Datenbank, Playlisten, Favoriten sowie Radio- und App-Plugins über PHP-Befehle.  
+- Eigene Kacheln für die Kachel-Visualisierung: Datenbank, Favoriten, Radios und Apps durchsuchen und abspielen (Splitter), die Playlist eines Players bearbeiten (Squeezebox Playlist) und die Wecker verwalten.  
 - Auslesen der Stromversorgung und des Akkus einer Squeezebox Radio.  
+
+![Kacheln der Library in der Kachel-Visualisierung](imgs/tile_overview.png)  
 
 ## Vorbemerkungen
 
@@ -92,6 +96,7 @@ Der [Squeezebox Konfigurator](LMSConfigurator/README.md) muss in dieser Konstell
 - Auslesen und bearbeiten von Server-Playlisten.  
 - Laden von Server-Playlisten über die Visualisierung auf einen oder mehrere Player.  
 - Steuern des Datenbank-Scanners inkl. Darstellung des laufenden Scans.  
+- Eigene Kachel in der Kachel-Visualisierung: Datenbank, Server-Playlisten, Favoriten, Radios und Apps durchsuchen und auf einem oder mehreren Playern abspielen.  
 
 ### [SqueezeBox Player](SqueezeBoxDevice/README.md)
 
@@ -111,6 +116,13 @@ Der [Squeezebox Konfigurator](LMSConfigurator/README.md) muss in dieser Konstell
 
 - Auslesen und darstellen der Wecker einer Squeezebox.
 - Steuern der Wecker über die Visualisierung und PHP-Befehle.
+- Eigene Kachel in der Kachel-Visualisierung zum Anlegen, Ändern und Löschen der Wecker.
+
+### [Squeezebox Playlist](SqueezeBoxPlaylist/README.md)
+
+- Playlist eines Players als eigene Kachel in der Kachel-Visualisierung.  
+- Zu einem Titel springen, Titel entfernen und verschieben, Playlist leeren und als Server-Playlist speichern.  
+- Hinzufügen aus Datenbank, Favoriten, Radios und Apps.  
 
 ### [Squeezebox Battery](SqueezeBoxDeviceBattery/README.md)
 
@@ -127,6 +139,7 @@ Der [Squeezebox Konfigurator](LMSConfigurator/README.md) muss in dieser Konstell
 | Lyrion Music Server Configurator | Configurator |  LMC   | {35028918-3F9C-4524-9FB4-DBAF429C6E18} |
 | Squeezebox                       | Device       |  LSQ   | {118189F9-DC7E-4DF4-80E1-9A4DF0882DD7} |
 | Squeezebox Alarm                 | Device       |  LSA   | {E7423083-3502-42C8-B244-2852D0BE41D4} |
+| Squeezebox Playlist              | Device       |  LSP   | {5780562C-08A3-4AE3-A355-7FC644BC2259} |
 | Squeezebox Battery               | Device       |  LSQB  | {718158BB-B247-4A71-9440-9C2FF1378752} |
 
 **Datenaustausch:**  
@@ -146,8 +159,46 @@ Der Datenaustausch erfolgt mit einem Objekt vom Typ `LMSData`:
 
 ### 2. Changelog
 
-**Version 4.23:**  
+**Version 4.30:**  
 
+**Neue Module**  
+
+- [Squeezebox Playlist](SqueezeBoxPlaylist/README.md): Die Playlist eines Players als eigene Kachel der Kachel-Visualisierung, mit Springen, Entfernen, Verschieben, Leeren, Speichern und Hinzufügen aus Datenbank, Favoriten, Radios und Apps. Die Instanzen legt der Konfigurator im neuen Abschnitt `Playlisten` an.  
+
+**Neue Funktionen**  
+
+- Splitter: Eigene Kachel für die Kachel-Visualisierung. Sie durchsucht Datenbank, Server-Playlisten, Favoriten, Radios und Apps und spielt die Auswahl auf einem oder mehreren Playern ab; mehrere gewählte Player werden dabei synchronisiert.  
+- Wecker: Eigene Kachel für die Kachel-Visualisierung zum Anlegen, Ändern und Löschen der Wecker, mit den Einstellungen sowie Schlummern und Stoppen.  
+- Splitter: Seitenweise Abfragen `LMS_GetArtistsPage`, `LMS_GetGenresPage`, `LMS_GetAlbumsPage`, `LMS_GetSongsPage`, `LMS_GetPlaylistsPage`, `LMS_GetPlaylistPage`, `LMS_GetDirectoryPage`, `LMS_SearchPage`, `LMS_GetFavoritesPage` und `LMS_GetRadioOrAppDataPage` liefern einen Ausschnitt (Start, Anzahl) samt Gesamtzahl. Sie ersetzen bei großen Datenbanken die bisherigen Funktionen, deren Rückgabe an der Grenze von 1 MB scheitern kann.  
+- Splitter: Favoriten, Radios und Apps liefern zusätzlich das Feld `Image`.  
+
+**Fehlerbehebungen**  
+
+- Splitter: Während eines laufenden Scans der Datenbank lieferten Listenabfragen (z.B. `LMS_GetGenres`, `LMS_GetAlbums`) die Einträge ohne ihre IDs.  
+
+**Version 4.24:**  
+
+> [!IMPORTANT]
+> Geändertes Fehlerverhalten, bitte eigene Skripte prüfen:
+>
+> - Fehlermeldungen der Instanz-Funktionen (`LMS_…`, `LSQ_…`, `LSA_…`, `LSQB_…`) erscheinen im aufrufenden Skript als Warnung, der bisherige Zusatz `Notice: … in module.php` entfällt. Die Funktion liefert weiterhin `false`. Mit `@` vor dem Funktionsaufruf lässt sich die Meldung unterdrücken.
+> - Funktionen, die bei einer unerwarteten Antwort des LMS bisher ohne Meldung `false` lieferten, melden jetzt „Unerwartete Antwort vom LMS.“
+
+**Geändertes Verhalten**  
+
+- Bedienung über Statusvariablen: Die allgemeine Meldung „Fehler beim Ausführen der Aktion“ entfällt, jede fehlgeschlagene Aktion nennt ihren Grund.  
+- Player: `Position` (Ident `Position2`) nutzt die Darstellung Schieberegler statt des Profils `~Progress` und bleibt immer bedienbar. Bei nicht durchsuchbaren Titeln (Streams) meldet die Aktion einen Fehler.  
+- Player: `Playlist Aktueller Track` (Ident `Index`) bleibt auch bei höchstens einem Titel bedienbar. Werte außerhalb der Playlist lehnt die Aktion mit einer Meldung ab.  
+- Batterie: Die zyklische Abfrage schreibt einen Fehler bei jedem Fehlschlag ins Log, nicht mehr nur beim ersten in Folge.  
+- Alle Statusvariablen nutzen Font-Awesome-Symbole (bisher teilweise klassische Symbole, z. B. bei Lautstärke, Mischen, Wiederholen und den Batteriewerten).  
+
+**Fehlerbehebungen**  
+
+- Splitter: Die Wartezeit auf eine Antwort des LMS war unter Windows deutlich länger als die vorgesehenen 5 Sekunden.  
+- Splitter, Konfigurator und Discovery konnten beim Start von Symcon Fehlermeldungen zu noch nicht verfügbaren Instanzen erzeugen.  
+- Player: `LSQ_RequestState` mit dem Ident `Randomplay` lieferte immer `false` und aktualisierte die Variable nicht.  
+
+**Version 4.23:**  
 - Player: Die Variable `Ausschalten in` konnte beim Anlegen und beim Start der Instanz die Fehlermeldung „Parameter ICON is not defined for this presentation“ im Log erzeugen.  
 
 **Version 4.22:**  
@@ -439,7 +490,7 @@ Der Datenaustausch erfolgt mit einem Objekt vom Typ `LMSData`:
 
 ### 3. Spenden  
   
-Die Library ist für die nicht kommerzielle Nutzung kostenlos, Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
+Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
 
 PayPal:  
 [![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](https://paypal.me/Nall4chan)  

@@ -114,8 +114,44 @@
             ]
         },
         {
+            "type": "ExpansionPanel",
+            "expanded": true,
+            "caption": "Playlists",
+            "items": [
+                {
+                    "type": "Configurator",
+                    "name": "Playlists",
+                    "caption": "Playlists",
+                    "delete": true,
+                    "rowCount": 5,
+                    "sort": {
+                        "column": "address",
+                        "direction": "ascending"
+                    },
+                    "columns": [
+                        {
+                            "caption": "Address",
+                            "name": "address",
+                            "width": "160px"
+                        },
+                        {
+                            "caption": "Name",
+                            "name": "name",
+                            "width": "300px"
+                        },
+                        {
+                            "caption": "Location",
+                            "name": "location",
+                            "width": "auto"
+                        }
+                    ],
+                    "values": []
+                }
+            ]
+        },
+        {
             "type": "Label",
-            "caption": "This module is free for non-commercial use,\r\nDonations in support of the author are accepted here:"
+            "caption": "Donations in support of the author are accepted here:"
         },
         {
             "type": "RowLayout",

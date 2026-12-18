@@ -101,7 +101,8 @@
             "TempPlaylist not found.": "TempPlaylist nicht gefunden.",
             "One search pattern is required": "Mindestens ein Suchbegriff wird benötigt.",
             "Value must be 0, 1 or 2.": "Value muß 0, 1 oder 2 sein.",
-            "Error on Execute Action": "Fehler beim Ausführen der Aktion",
+            "Unexpected response from LMS.": "Unerwartete Antwort vom LMS.",
+            "Address is not configured.": "Es ist keine Adresse konfiguriert.",
             "Error on read playlist": "Fehler beim lesen der Playlist",
             "Player not connected": "Player nicht verbunden",
             "Instance has no active parent.": "Instanz hat keinen aktiven Parent.",
@@ -131,7 +132,7 @@
             "Sleep timer": "Einschlaftimer",
             "Switch off in": "Ausschalten in",
             "Runtime": "Laufzeit",
-            "This module is free for non-commercial use,\r\nDonations in support of the author are accepted here:": "Dieses Modul ist für die nicht kommerzielle Nutzung kostenlos,\r\nSchenkungen als Unterstützung für den Autor werden hier akzeptiert:"
+            "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:"
         }
     }
 }

@@ -1,0 +1,277 @@
+/* SqueezeBox – gemeinsame Bausteine der Instanz-Kacheln (Aufbau wie FritzBox, Regeln: .claude-rules/kachel-design.md).
+   Farben nur aus dem Design der Kachel-Visualisierung (CSS-Variablen der Visu), Abstufungen per color-mix().
+   Die Rückfallwerte gelten nur ohne Visu (z.B. Vorschau im Browser).
+   Größenstufen setzt tile.js als Klasse an #app: size-mini, size-compact, size-wide, size-full. */
+:root {
+  --accent: var(--accent-color, #00cdab);
+  --on-accent: var(--on-accent-color, #fff);
+  --text: var(--content-color, #1d1d1f);
+  --card: var(--card-color, #fff);
+  --on-light: var(--on-light-card-color, #1d1d1f);
+  --on-dark: var(--on-dark-card-color, #fff);
+  --chart: var(--chart-color, var(--accent));
+  --disabled: var(--disabled-color, color-mix(in srgb, var(--text) 40%, transparent));
+  --error: var(--error-color, #e5484d);
+  --on-error: var(--on-error-color, #fff);
+  /* Zustandsfarben nach Bedeutung; die Visu liefert dafür keine Variablen, deshalb feste Standardfarben, nur hier */
+  --ok: #19d400;
+  --warning: #ffc107;
+  --event: #ff9800;
+  --info: #2196f3;
+  --muted: color-mix(in srgb, var(--text) 60%, transparent);
+  --surface: color-mix(in srgb, var(--text) 7%, transparent);
+  --line: color-mix(in srgb, var(--text) 18%, transparent);
+  --neutral: var(--muted);
+  /* Platz für den Maximieren-Pfeil oben rechts (0, wenn die Kachel eine Überschrift hat; tile.js) */
+  --corner: 34px;
+}
+/* touch-action: Die App zoomt die Kachel sonst mit zwei Fingern und verschiebt dann den Ausschnitt */
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; touch-action: pan-x pan-y; }
+body { box-sizing: border-box; padding-top: var(--title-space, 0px); font: 14px/1.35 Poppins, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: var(--text); }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; color: var(--disabled); }
+select, input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; color-scheme: light dark; }
+select option { background: var(--card); color: var(--text); }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+.app { position: relative; height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 12px; }
+
+/* Kopfzeile: Kennzahlen links, rechts Platz für den Maximieren-Pfeil der Visu */
+.head { display: flex; align-items: center; gap: 8px; min-height: 26px; padding-right: var(--corner); flex: none; }
+.head .title { font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kpi { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; min-height: 0; text-align: center; gap: 2px; }
+.kpi .big { font-size: clamp(26px, 14vmin, 54px); font-weight: 300; line-height: 1; }
+.kpi .big small { font-size: .5em; color: var(--muted); }
+.kpi .sub { font-size: 12px; line-height: 1.3; padding-bottom: 2px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* Kennzeichen */
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; background: var(--surface); white-space: nowrap; flex: none; }
+.badge.error { background: var(--error); color: var(--on-error); }
+.badge.off { color: var(--disabled); }
+
+/* Schaltflächen */
+.tool { padding: 4px 12px; border-radius: 8px; background: var(--surface); font-size: 13px; white-space: nowrap; }
+.tool:hover:not(:disabled, .busy) { background: var(--line); }
+.tool.primary { background: var(--accent); color: var(--on-accent); }
+.tool.danger { background: var(--error); color: var(--on-error); }
+.tool.busy { background: var(--accent); color: var(--on-accent); }
+.ghead .tool { font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 400; padding: 3px 10px; }
+/* Auswahl-Chips: bleiben einzeilig und scrollen seitlich, wenn der Platz nicht reicht */
+.seg { display: inline-flex; border-radius: 999px; background: var(--surface); padding: 3px; gap: 2px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg button { padding: 3px 10px; border-radius: 999px; font-size: 12.5px; white-space: nowrap; }
+.seg button.on { background: var(--accent); color: var(--on-accent); }
+.seg button:hover:not(.on) { background: var(--line); }
+
+/* Gruppen mit Überschrift */
+.group { display: flex; flex-direction: column; min-height: 0; background: color-mix(in srgb, var(--text) 4%, transparent); border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px 8px; }
+.group.grow { flex: 1; }
+.ghead { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); flex: none; flex-wrap: wrap; }
+.ghead > span:first-child { flex: 1; }
+.ghead > .seg, .ghead > .seg:first-child { flex: 0 1 auto; min-width: 0; }
+.ghead input[type=search] { margin-left: auto; width: 150px; font-size: 12px; text-transform: none; letter-spacing: 0; }
+.ghead select { font-size: 12px; text-transform: none; letter-spacing: 0; }
+
+/* Listen; der Platz für den Rollbalken bleibt immer frei (auch in .grid und .meta), sonst ändert sich die Breite des Inhalts, sobald er erscheint */
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; scrollbar-gutter: stable; min-height: 0; flex: 1; }
+.list > * { flex: none; }
+.row { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 10px; background: var(--surface); min-height: 38px; width: 100%; text-align: left; }
+button.row:hover:not(:disabled, .busy) { background: var(--line); }
+/* Laufender Eintrag: Akzent, weil es die getroffene Auswahl ist */
+.row.now { box-shadow: inset 3px 0 0 var(--accent); }
+.row.now .l1, .row.now .num { color: var(--accent); }
+.row.busy { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.row:disabled .l1, .row:disabled .l2, .row:disabled .num, .offline .l1, .offline .l2 { color: var(--disabled); }
+.row .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.row .main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .l1 { font-weight: 500; }
+.row .l2 { font-size: 12px; color: var(--muted); }
+.row .num { width: 26px; flex: none; text-align: right; font-size: 12px; color: var(--muted); }
+.row .side { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.empty { padding: 16px; text-align: center; color: var(--muted); }
+
+/* Sender: Fortschritt der laufenden Sendung und Spalte der folgenden; Aufnahme rot wie auf jeder Fernbedienung */
+.row .main .bar { margin-top: 4px; }
+.rec { color: var(--error); }
+.tool:disabled .rec { color: inherit; }
+.list > .ghead { padding: 6px 0 0; }
+
+/* Schlichte Titelliste wie in der Mediaplayer-Kachel: ohne Flächen, laufender Eintrag ganz in Akzentfarbe */
+.list.plain { gap: 0; }
+.plain .row { background: none; padding: 8px 10px; }
+.plain .row.item { padding: 0 2px 0 0; }
+.plain .row .open { padding: 8px 0 8px 10px; }
+.plain .row .tool { background: none; padding: 4px 10px; font-size: 18px; line-height: 1; }
+/* Diagonale Striche sind im Stil Light dünner als ein Pixel und wirken sonst unscharf */
+.plain .row .tool svg { display: block; stroke: currentColor; stroke-width: 14px; }
+.plain .row .tool:hover:not(:disabled, .busy) { background: var(--line); }
+.plain .row.now { box-shadow: none; }
+.plain .row.now .l1, .plain .row.now .l2, .plain .row.now .side { color: var(--accent); }
+.list.offline .row.now .l1, .list.offline .row.now .l2, .list.offline .row .side { color: var(--disabled); }
+.plain .row.busy { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+
+/* Bild vom LMS; ohne Bild eine Fläche mit Symbol */
+.cover { display: grid; place-items: center; overflow: hidden; width: 40px; height: 40px; flex: none; border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 18px; }
+.cover.loaded { background: none; }
+.cover img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.offline .cover img { opacity: .4; }
+
+/* Raster mit Bildern */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); align-content: start; gap: 8px; overflow: auto; scrollbar-gutter: stable; min-height: 0; flex: 1; }
+.grid .empty { grid-column: 1 / -1; }
+.card { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; text-align: center; min-width: 0; }
+.card:hover:not(:disabled, .busy) { background: var(--surface); }
+.card.busy { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.card .cover { width: 100%; height: auto; aspect-ratio: 1; font-size: 32px; }
+.card .l1 { font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+
+/* Kachel zum Durchsuchen: Zeile mit großer Taste (öffnen bzw. starten) und Taste für die Playlist */
+.row.item { padding: 0 8px 0 0; }
+.row .open { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 38px; padding: 5px 0 5px 8px; border-radius: 10px; text-align: left; }
+.row.item:has(.open:hover:not(:disabled, .busy)) { background: var(--line); }
+.row .open.busy { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.row .open:disabled .l2 { color: inherit; }
+.browse { flex-wrap: nowrap; }
+.browse .crumb { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--text); }
+/* Wird es eng, kürzen sich zuerst die übergeordneten Ebenen */
+.browse .crumb > * { flex: 0 3 auto; min-width: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browse .crumb .here { flex-shrink: 1; padding: 4px; }
+.browse .crumb > :first-child { flex-shrink: 0; max-width: 40%; }
+.browse .crumb .sep { flex-shrink: 0; min-width: 0; color: var(--muted); }
+.browse .crumb button { padding: 4px; border-radius: 8px; font-size: inherit; color: var(--muted); }
+.browse .crumb button:hover { background: var(--line); color: var(--text); }
+.browse input[type=search] { flex: 0 1 150px; min-width: 70px; }
+/* Ebene, die eine Eingabe braucht (Suche einer App): großes Feld mit Schaltfläche, ohne Eingabe in der Mitte */
+.askbox { display: flex; align-items: center; justify-content: center; gap: 8px; flex: none; padding: 2px 0 6px; }
+.askbox.center { flex: 1; min-height: 0; padding: 0; }
+.askbox input[type=search] { flex: 0 1 420px; min-width: 0; font-size: 16px; padding: 8px 12px; border-radius: 10px; }
+.askbox .tool { flex: none; padding: 9px 14px; font-size: 16px; }
+/* Neu laden steht immer rechts, auch ohne Suchfeld davor */
+.browse > [data-on="reload"] { margin-left: auto; }
+.browse input[type=search] + [data-on="reload"], .browse input[type=search] ~ [data-on="reload"] { margin-left: 0; }
+.seg.shuf { align-items: center; text-transform: none; letter-spacing: 0; font-weight: 400; flex: none; }
+.seg.shuf > svg, .seg.shuf > i { margin: 0 4px 0 8px; color: var(--muted); }
+
+/* Schalter */
+.toggle { position: relative; flex: none; width: 40px; height: 22px; border-radius: 999px; background: var(--line); transition: background .15s; }
+.toggle::after { content: ''; position: absolute; left: 2px; top: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 2px #0004; transition: left .15s; }
+.toggle.on { background: var(--accent); }
+.toggle.on::after { left: 20px; }
+.toggle:disabled { opacity: .4; }
+.toggle.busy { opacity: .6; }
+
+/* Fernbedienung */
+.remote { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+/* Tasten bleiben als Block zusammen, überschüssiger Platz kommt außen herum */
+.remote.tall { width: 100%; max-width: 440px; margin: 0 auto; justify-content: center; }
+.remote.tall .pad { flex: 0 1 min(320px, 100vw); }
+.remote > .badge { align-self: center; }
+.flanks { display: flex; justify-content: center; gap: 12px; flex: 1; min-height: 0; max-height: 320px; margin: auto 0; }
+.flanks .pad { flex: 0 1 auto; aspect-ratio: 1; }
+.flank { display: flex; flex-direction: column; gap: 6px; width: clamp(40px, 14vw, 72px); flex: none; }
+.keys { display: flex; gap: 6px; flex: none; height: 38px; }
+.key { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1; min-width: 0; min-height: 0; overflow: hidden; border-radius: 10px; background: var(--surface); font-size: 16px; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.key:hover:not(:disabled) { background: var(--line); }
+.key:active:not(:disabled) { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.key.ok { background: var(--accent); color: var(--on-accent); font-weight: 500; }
+.key.ok:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--text)); }
+.key.ok:disabled { background: var(--surface); color: var(--disabled); }
+.key.plain { background: none; color: var(--muted); }
+.key.plain:hover:not(:disabled) { background: var(--surface); }
+.key.plain:disabled { color: var(--disabled); }
+.key.power:not(:disabled) { color: var(--error); }
+.quick .key { font-size: 12.5px; }
+.quick .key span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 380px) { .quick .key i { display: none; } }
+/* Steuerkreuz: quadratisch, so groß wie der Platz es zulässt */
+.pad { flex: 1; min-width: 0; min-height: 0; container-type: size; display: grid; place-items: center; }
+.cross { display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 4%; width: min(100cqw, 100cqh, 320px); height: min(100cqw, 100cqh, 320px); }
+.cross .key { border-radius: 22%; font-size: clamp(11px, min(11cqw, 11cqh), 30px); }
+.cross .key.ok { border-radius: 50%; font-size: clamp(10px, min(9cqw, 9cqh), 22px); }
+.textrow { display: flex; gap: 6px; flex: none; }
+.textrow input { flex: 1; min-width: 0; padding: 5px 10px; }
+
+/* Balken */
+.bar { position: relative; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; flex: none; }
+.bar > i { position: absolute; inset: 0 auto 0 0; background: var(--chart); border-radius: 3px; }
+
+/* Hinweis bei fehlender Voraussetzung (verschwindet nach einigen Sekunden) */
+.notice { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 5; padding: 8px 12px; border-radius: 10px; background: var(--error); color: var(--on-error); font-size: 13px; box-shadow: 0 2px 8px #0004; }
+
+/* Sicherheitsabfrage innerhalb der Kachel */
+.dialog { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: color-mix(in srgb, var(--card) 70%, transparent); }
+.dialog > div { max-width: 90%; padding: 14px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 4px 16px #0004; display: flex; flex-direction: column; gap: 12px; }
+.dialog .text { overflow-wrap: anywhere; }
+.dialog .btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* Spalten bei breiter Kachel */
+.cols { flex: 1; min-height: 0; display: flex; gap: 14px; }
+.cols > .col { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.cols > .col.side { flex: 0 0 58%; }
+.cols > .col.main { flex: 1; }
+.info { text-align: center; }
+.info .l1 { font-weight: 500; font-size: 16px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.info .l2 { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { display: flex; flex: none; overflow: hidden; scrollbar-gutter: stable; padding: 0 10px; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+
+/* Sehr kleine Kachel (1 × 1 im feinen Raster, ca. 100 px): alles enger */
+@media (max-width: 130px), (max-height: 130px) {
+  .app { padding: 8px 3px 4px; gap: 2px; }
+  .kpi { overflow: hidden; gap: 0; }
+  .kpi .big { font-size: 22px; }
+  .kpi .sub { font-size: 10px; letter-spacing: -.2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+}
+
+/* Eingabe in einem Dialog */
+.dialog input[type="text"] { width: min(260px, 70vw); padding: 6px 8px; }
+
+/* Verschieben in einer Liste: gehaltene Zeile und Ziel */
+.list .row[data-pl] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.list.dragging { touch-action: none; cursor: grabbing; }
+.list .row.drag { opacity: .3; }
+/* Der gezogene Titel am Zeiger */
+.list .row.ghost { position: fixed; left: 0; top: 0; z-index: 20; margin: 0; pointer-events: none; opacity: .75; border-radius: 10px; background: color-mix(in srgb, var(--card) 86%, var(--text)); box-shadow: 0 6px 18px color-mix(in srgb, var(--text) 30%, transparent); }
+.list .row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.list .row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+/* Auswahl der Player (Splitter) */
+.pbar { display: flex; align-items: flex-start; gap: 8px; padding: 0 var(--corner) 2px 0; flex: none; font-size: 12px; min-width: 0; }
+.pbar > span { padding-top: 6px; }
+/* Die Player brechen um, statt seitlich zu scrollen */
+.pbar .seg { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; overflow: visible; border-radius: 14px; }
+.seg button.off:not(.on) { color: var(--disabled); }
+.seg button.off.on { opacity: .6; }
+/* Wecker */
+.acols { display: flex; gap: 14px; flex: 1; min-height: 0; }
+/* Jede Spalte ist selbst eine Spalte mit fester Höhe, sonst scrollt die Liste der Wecker nicht */
+.acols > .col { display: flex; flex-direction: column; min-height: 0; }
+.acols > .settings { flex: 0 0 300px; overflow: hidden auto; }
+.acols > .settings > * { flex: none; }
+.acols > .alarms { flex: 1; min-width: 0; }
+.alarm { background: var(--surface); border-radius: 10px; }
+.alarm > .head { display: flex; align-items: center; gap: 8px; padding: 0 10px 0 0; min-height: 46px; }
+.alarm > .head .open { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 6px 10px; border-radius: 10px; text-align: left; }
+.alarm > .head button.open:hover { background: var(--line); }
+.alarm .time { flex: none; font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.alarm .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.alarm .main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alarm .l1 { font-size: 13px; }
+.alarm .l2, .alarm .side { font-size: 12px; color: var(--muted); }
+.alarm.off .time, .alarm.off .l1, .alarm.off .l2 { color: var(--disabled); }
+.alarm.ring { box-shadow: inset 3px 0 0 var(--accent); }
+.form { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; padding: 10px; font-size: 13px; }
+.alarm > .head + .form { padding-top: 2px; }
+.form > label { color: var(--muted); }
+.form .ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.form select, .form input[type=time] { max-width: 100%; min-width: 0; padding: 3px 6px; }
+.ctl input[type=range] { flex: 1; min-width: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); }
+.ctl .val { flex: none; width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.seg.days button { padding: 3px 7px; }
+.sets { display: flex; flex-direction: column; gap: 10px; padding: 10px; font-size: 13px; }
+.srow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.srow > label { flex: 1; min-width: 0; color: var(--muted); }
+.srow > select { flex: none; padding: 3px 6px; }
+.srow.below { flex-direction: column; align-items: stretch; gap: 4px; }
+.srow .ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* Die nächste Weckzeit wird nicht gekürzt: reicht die Breite nicht, rutscht die Schaltfläche in die nächste Zeile */
+.ghead > span.next { flex: none; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seg.days button:disabled { color: var(--disabled); }

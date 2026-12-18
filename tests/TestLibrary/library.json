@@ -1,0 +1,12 @@
+{
+    "id": "{5B0E1D5C-3F0A-4C0B-9E55-0C6A7B0E9A01}",
+    "author": "Michael Tröger",
+    "name": "Squeezebox Test Library",
+    "url": "https://github.com/Nall-chan/Squeezebox",
+    "compatibility": {
+        "version": "9.0"
+    },
+    "version": "1.0",
+    "build": 0,
+    "date": 0
+}

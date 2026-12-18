@@ -56,7 +56,8 @@ class LyrionMusicServerDiscovery extends IPSModuleStrict
     public function GetConfigurationForm(): string
     {
         $Form = json_decode(file_get_contents(__DIR__ . '/form.json'), true);
-        if ($this->GetStatus() == IS_CREATING) {
+        // Vor KR_READY sind fremde Instanzen (GetIPSInstances) noch nicht lesbar.
+        if (($this->GetStatus() == IS_CREATING) || (IPS_GetKernelRunlevel() != KR_READY)) {
             return json_encode($Form);
         }
         $Devices = $this->DiscoverDevices();

@@ -14,8 +14,9 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/DebugHelper.php';  // diverse Klassen
 require_once __DIR__ . '/../libs/SqueezeBoxClass.php';  // diverse Klassen
-require_once __DIR__ . '/../libs/ActionErrorHandler.php';  // Meldungen bei Bedienaktionen
+require_once __DIR__ . '/../libs/MessageHelper.php';  // Fehlermeldungen
 require_once __DIR__ . '/../libs/SqueezeBoxAlarmClass.php';  // Klassen der Wecker
+require_once __DIR__ . '/../libs/SqueezeBoxTile.php';  // Kachel
 eval('declare(strict_types=1);namespace SqueezeboxAlarm {?>' . file_get_contents(__DIR__ . '/../libs/helper/BufferHelper.php') . '}');
 eval('declare(strict_types=1);namespace SqueezeboxAlarm {?>' . file_get_contents(__DIR__ . '/../libs/helper/ParentIOHelper.php') . '}');
 eval('declare(strict_types=1);namespace SqueezeboxAlarm {?>' . file_get_contents(__DIR__ . '/../libs/helper/VariableHelper.php') . '}');
@@ -52,8 +53,9 @@ eval('declare(strict_types=1);namespace SqueezeboxAlarm {?>' . file_get_contents
 class SqueezeboxAlarm extends IPSModuleStrict
 {
     use \SqueezeBox\LMSSocket,
-        \SqueezeBox\ActionErrorHandler,
+        \SqueezeBox\MessageHelper,
         \SqueezeBox\LMSHTMLTable,
+        \SqueezeBox\Tile,
         \SqueezeBox\DebugHelper,
         \SqueezeboxAlarm\VariableProfileHelper,
         \SqueezeboxAlarm\BufferHelper,
@@ -63,6 +65,20 @@ class SqueezeboxAlarm extends IPSModuleStrict
             \SqueezeboxAlarm\InstanceStatus::RegisterParent as IORegisterParent;
             \SqueezeboxAlarm\InstanceStatus::RequestAction as IORequestAction;
         }
+
+    /** Größte Anzahl der Wecker, die das Modul abbildet (die Idents haben eine einstellige Nummer). */
+    private const MaxAlarms = 10;
+
+    /**
+     * Texte des Kachel-Skripts.
+     *
+     * @var string[]
+     */
+    private static array $TileTexts = [
+        'Next alarm', 'No alarm set', 'No alarms', 'Add alarm', 'Delete alarm', 'All alarms active', 'Default alarm volume', 'Fade alarm',
+        'Automatically stop', 'Snoozetime', 'Never', 'min', ' sec', 'Time', 'Days', 'Volume', 'Repeat', 'Shuffle', 'Alarm sound', 'Current playlist', 'Off', 'Title', 'Album',
+        'snooze', 'Stop', 'Player not connected', 'Settings', 'once', 'Delete'
+    ];
 
     /**
      * Socket
@@ -165,7 +181,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
             $this->Translate('Default alarm volume'),
             [
                 \SqueezeBox\Presentation::Type                 => VARIABLE_PRESENTATION_SLIDER,
-                \SqueezeBox\Presentation::Icon                 => 'Speaker',
+                \SqueezeBox\Presentation::Icon                 => 'volume-high',
                 \SqueezeBox\Presentation\Slider::Min           => 0,
                 \SqueezeBox\Presentation\Slider::Max           => 100,
                 \SqueezeBox\Presentation\Slider::Step          => 1,
@@ -285,6 +301,8 @@ class SqueezeboxAlarm extends IPSModuleStrict
         $this->UnregisterProfile('LSA.Add');
         $this->UnregisterProfile('LSA.State');
         $this->UnregisterProfile('LSA.Del.' . $this->InstanceID);
+
+        $this->RegisterTile();
 
         // Wenn Kernel nicht bereit, dann warten... wenn unser IO Aktiv wird, holen wir unsere Daten :)
         if (IPS_GetKernelRunlevel() != KR_READY) {
@@ -421,11 +439,11 @@ class SqueezeboxAlarm extends IPSModuleStrict
             default:
                 $AlarmIdent = $this->SplitAlarmIdent($Ident);
                 if ($AlarmIdent === null) {
-                    trigger_error($this->Translate('Ident not valid'), E_USER_NOTICE);
+                    echo $this->Translate('Ident not valid') . PHP_EOL;
                     return false;
                 }
                 if (in_array($AlarmIdent[0], [\SqueezeBox\Alarm\Variables::AlarmShuffle, \SqueezeBox\Alarm\Variables::AlarmState], true)) {
-                    trigger_error($this->Translate('Sorry this request is unsupported by LMS.'), E_USER_NOTICE);
+                    echo $this->Translate('Sorry this request is unsupported by LMS.') . PHP_EOL;
                     return false;
                 }
                 $LMSResponse = new \SqueezeBox\LMSData('alarms', ['0', '10', 'filter:all']);
@@ -437,7 +455,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
         }
         $LMSResponse->SliceData();
         if ((count($LMSResponse->Data) == 0) || ($LMSResponse->Data[0] == '?')) {
-            trigger_error($this->Translate('Player not connected'), E_USER_NOTICE);
+            echo $this->Translate('Player not connected') . PHP_EOL;
             return false;
         }
         return $this->DecodeLMSResponse($LMSResponse);
@@ -457,7 +475,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return $LMSData->Command[1] == ($Value ? 'enableall' : 'disableall');
+        return $this->CheckResponse($LMSData->Command[1] == ($Value ? 'enableall' : 'disableall'));
     }
 
     /**
@@ -471,14 +489,14 @@ class SqueezeboxAlarm extends IPSModuleStrict
     public function SetDefaultVolume(int $Value): bool
     {
         if (($Value < 0) || ($Value > 100)) {
-            trigger_error(sprintf($this->Translate('%s out of range.'), 'Value'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s out of range.'), 'Value') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playerpref', 'alarmDefaultVolume'], (string) $Value));
         if ($LMSData === null) {
             return false;
         }
-        return (int) ($LMSData->Data[0]) == (int) $Value;
+        return $this->CheckResponse((int) ($LMSData->Data[0]) == (int) $Value);
     }
 
     /**
@@ -495,7 +513,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return (int) ($LMSData->Data[0]) == (int) $Value;
+        return $this->CheckResponse((int) ($LMSData->Data[0]) == (int) $Value);
     }
 
     /**
@@ -509,14 +527,14 @@ class SqueezeboxAlarm extends IPSModuleStrict
     public function SetTimeout(int $Value): bool
     {
         if ($Value < 0) {
-            trigger_error(sprintf($this->Translate('%s out of range.'), 'Value'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s out of range.'), 'Value') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playerpref', 'alarmTimeoutSeconds'], (string) $Value));
         if ($LMSData === null) {
             return false;
         }
-        return (int) ($LMSData->Data[0]) == (int) $Value;
+        return $this->CheckResponse((int) ($LMSData->Data[0]) == (int) $Value);
     }
 
     /**
@@ -530,14 +548,14 @@ class SqueezeboxAlarm extends IPSModuleStrict
     public function SetSnoozeSeconds(int $Value): bool
     {
         if ($Value < 0) {
-            trigger_error(sprintf($this->Translate('%s out of range.'), 'Value'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s out of range.'), 'Value') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playerpref', 'alarmSnoozeSeconds'], (string) $Value));
         if ($LMSData === null) {
             return false;
         }
-        return (int) ($LMSData->Data[0]) == (int) $Value;
+        return $this->CheckResponse((int) ($LMSData->Data[0]) == (int) $Value);
     }
 
     /**
@@ -582,7 +600,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
     public function AddAlarm(): bool|int
     {
         if (count($this->Alarms->Items) > 9) {
-            trigger_error($this->Translate('Maximum of 10 alarms reached.'), E_USER_NOTICE);
+            echo $this->Translate('Maximum of 10 alarms reached.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['alarm', 'add'], ['enabled:1', 'time:25200', 'repeat:1', 'playlisturl:CURRENT_PLAYLIST']));
@@ -594,7 +612,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
         if (isset($Data['Id'])) {
             return count($this->Alarms->Items);
         }
-        return false;
+        return $this->CheckResponse(false);
     }
 
     /**
@@ -610,7 +628,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
         $Alarms = $this->Alarms;
         $Alarm = $Alarms->GetByIndex($AlarmIndex);
         if ($Alarm === false) {
-            trigger_error(sprintf($this->Translate('%s out of range.'), 'AlarmIndex'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s out of range.'), 'AlarmIndex') . PHP_EOL;
             return false;
         }
 
@@ -619,7 +637,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
             return false;
         }
         $Data = (new \SqueezeBox\LMSTaggingArray($LMSData->Data, ''))->DataArray();
-        return isset($Data['Id']) && ((string) $Data['Id'] === (string) $Alarm->Id);
+        return $this->CheckResponse(isset($Data['Id']) && ((string) $Data['Id'] === (string) $Alarm->Id));
     }
 
     /**
@@ -636,7 +654,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
         $Alarms = $this->Alarms;
         $Alarm = $Alarms->GetByIndex($AlarmIndex);
         if ($Alarm === false) {
-            trigger_error(sprintf($this->Translate('%s out of range.'), 'AlarmIndex'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s out of range.'), 'AlarmIndex') . PHP_EOL;
             return false;
         }
         if (($Url == '0') || ($Url == '')) {
@@ -648,7 +666,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
             return false;
         }
         $Data = (new \SqueezeBox\LMSTaggingArray($LMSData->Data, ''))->DataArray();
-        return isset($Data['Playlisturl']) && ((string) $Data['Playlisturl'] === $Url);
+        return $this->CheckResponse(isset($Data['Playlisturl']) && ((string) $Data['Playlisturl'] === $Url));
     }
 
     /**
@@ -663,13 +681,13 @@ class SqueezeboxAlarm extends IPSModuleStrict
     public function SetShuffle(int $AlarmIndex, int $Value): bool
     {
         if (($Value < 0) || ($Value > 2)) {
-            trigger_error(sprintf($this->Translate('%s must be 0, 1 or 2.'), 'Value'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s must be 0, 1 or 2.'), 'Value') . PHP_EOL;
             return false;
         }
         $Alarms = $this->Alarms;
         $Alarm = $Alarms->GetByIndex($AlarmIndex);
         if ($Alarm === false) {
-            trigger_error(sprintf($this->Translate('%s out of range.'), 'AlarmIndex'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s out of range.'), 'AlarmIndex') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['alarm', 'update'], ['id:' . $Alarm->Id, 'shufflemode:' . (int) $Value]));
@@ -677,7 +695,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
             return false;
         }
         $Data = (new \SqueezeBox\LMSTaggingArray($LMSData->Data, ''))->DataArray();
-        return isset($Data['Shufflemode']) && ((int) $Data['Shufflemode'] === $Value);
+        return $this->CheckResponse(isset($Data['Shufflemode']) && ((int) $Data['Shufflemode'] === $Value));
     }
 
     /**
@@ -694,7 +712,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
         $Alarms = $this->Alarms;
         $Alarm = $Alarms->GetByIndex($AlarmIndex);
         if ($Alarm === false) {
-            trigger_error(sprintf($this->Translate('%s out of range.'), 'AlarmIndex'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s out of range.'), 'AlarmIndex') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['alarm', 'update'], ['id:' . $Alarm->Id, 'repeat:' . (int) $Value]));
@@ -702,7 +720,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
             return false;
         }
         $Data = (new \SqueezeBox\LMSTaggingArray($LMSData->Data, ''))->DataArray();
-        return isset($Data['Repeat']) && ((int) $Data['Repeat'] === (int) $Value);
+        return $this->CheckResponse(isset($Data['Repeat']) && ((int) $Data['Repeat'] === (int) $Value));
     }
 
     /**
@@ -717,13 +735,13 @@ class SqueezeboxAlarm extends IPSModuleStrict
     public function SetVolume(int $AlarmIndex, int $Value): bool
     {
         if (($Value < 0) || ($Value > 100)) {
-            trigger_error(sprintf($this->Translate('%s out of range.'), 'Value'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s out of range.'), 'Value') . PHP_EOL;
             return false;
         }
         $Alarms = $this->Alarms;
         $Alarm = $Alarms->GetByIndex($AlarmIndex);
         if ($Alarm === false) {
-            trigger_error(sprintf($this->Translate('%s out of range.'), 'AlarmIndex'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s out of range.'), 'AlarmIndex') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['alarm', 'update'], ['id:' . $Alarm->Id, 'volume:' . (int) $Value]));
@@ -731,7 +749,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
             return false;
         }
         $Data = (new \SqueezeBox\LMSTaggingArray($LMSData->Data, ''))->DataArray();
-        return isset($Data['Volume']) && ((int) $Data['Volume'] === $Value);
+        return $this->CheckResponse(isset($Data['Volume']) && ((int) $Data['Volume'] === $Value));
     }
 
     /**
@@ -744,7 +762,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
      */
     public function RequestAction(string $Ident, mixed $Value): void
     {
-        $this->ExecuteWithMessages(fn (): bool => $this->ExecuteAction($Ident, $Value));
+        $this->ExecuteAction($Ident, $Value);
     }
 
     /**
@@ -761,7 +779,9 @@ class SqueezeboxAlarm extends IPSModuleStrict
         $LMSData->CreateFromGenericObject($Data);
         $this->SendDebug('Receive Event ', $LMSData, 0);
         if (in_array($LMSData->Command[0], ['alarm', 'alarms', 'playerpref', 'prefset', 'client'])) {
-            $this->DecodeLMSResponse($LMSData);
+            if ($this->DecodeLMSResponse($LMSData)) {
+                $this->PushTile();
+            }
         } else {
             $this->SendDebug('UNKNOWN', $LMSData, 0);
         }
@@ -809,6 +829,71 @@ class SqueezeboxAlarm extends IPSModuleStrict
             $this->LoadAlarmPlaylists();
             $this->RequestAllState();
         }
+        $this->PushTile();
+    }
+
+    /**
+     * Daten für die Kachel: die allgemeinen Einstellungen und alle Wecker.
+     * Die Liste der Wecktöne fordert die Kachel bei Bedarf an (Aktion TileAlarmLists).
+     *
+     * @return array
+     */
+    protected function GetTileData(): array
+    {
+        $Alarms = [];
+        // Nur die bereits geladenen Wecktöne: Das Zeichnen der Kachel löst keine Abfrage beim LMS aus
+        $Titles = array_column($this->Multi_Playlist, 'Title', 'Url');
+        foreach ($this->Alarms->Items as $Alarm) {
+            /** @var LSA_Alarm $Alarm */
+            if (($Alarm->Index === null) || ($Alarm->Index >= self::MaxAlarms)) {
+                continue;
+            }
+            $StateId = $this->FindIDForIdent(\SqueezeBox\Alarm\Variables::AlarmState . $Alarm->Index);
+            $Url = ($Alarm->Url === 'CURRENT_PLAYLIST') ? '' : $Alarm->Url;
+            $Alarms[] = [
+                'i'     => $Alarm->Index,
+                'on'    => (bool) $Alarm->Enabled,
+                'time'  => (int) $Alarm->Time,
+                'dow'   => ($Alarm->Dow === '') ? [] : array_map('intval', explode(',', $Alarm->Dow)),
+                'vol'   => (int) $Alarm->Volume,
+                'rep'   => (bool) $Alarm->Repeat,
+                'shuf'  => (int) $Alarm->Shufflemode,
+                'url'   => $Url,
+                'sound' => (string) ($Titles[$Url] ?? ''),
+                'state' => ($StateId > 0) ? (int) GetValue($StateId) : 0
+            ];
+        }
+        usort($Alarms, static fn (array $A, array $B): int => $A['i'] <=> $B['i']);
+        return [
+            'online'  => $this->GetStatus() == IS_ACTIVE,
+            'all'     => (bool) $this->GetValue(\SqueezeBox\Alarm\Variables::EnableAll),
+            'vol'     => (int) $this->GetValue(\SqueezeBox\Alarm\Variables::DefaultVolume),
+            'fade'    => (bool) $this->GetValue(\SqueezeBox\Alarm\Variables::FadeIn),
+            'timeout' => (int) $this->GetValue(\SqueezeBox\Alarm\Variables::Timeout),
+            'snooze'  => (int) $this->GetValue(\SqueezeBox\Alarm\Variables::SnoozeSeconds),
+            'max'     => self::MaxAlarms,
+            'alarms'  => $Alarms
+        ];
+    }
+
+    /**
+     * @return string[] Texte, die die Kachel übersetzt.
+     */
+    protected function GetTileTextKeys(): array
+    {
+        return self::$TileTexts;
+    }
+
+    /**
+     * Die Kachel zeigt keine Bilder.
+     *
+     * @param string $Path Pfad des Bildes.
+     * @param int $Size Größte Breite und Höhe in Pixel.
+     * @return string|false Immer false.
+     */
+    protected function GetTileImageRaw(string $Path, int $Size): string|false
+    {
+        return false;
     }
 
     /**
@@ -819,7 +904,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
      */
     protected function ProcessHookData(): void
     {
-        $this->ExecuteWithMessages(fn () => $this->HandleHookData());
+        $this->HandleHookData();
     }
 
     /**
@@ -836,6 +921,21 @@ class SqueezeboxAlarm extends IPSModuleStrict
             return true;
         }
         switch ($Ident) {
+            case \SqueezeBox\TileActions::Reload:
+                $this->PushTile();
+                return true;
+            case \SqueezeBox\Alarm\Actions::Lists:
+                $this->PushTileMessage(['type' => 'lists', 'items' => $this->GetTileSounds()]);
+                return true;
+            case \SqueezeBox\Alarm\Actions::Add:
+                return $this->AddAlarm() !== false;
+            case \SqueezeBox\Alarm\Actions::Alarm:
+                $result = $this->ChangeAlarmFromTile($Value);
+                if ($result === null) {
+                    echo $this->Translate('Invalid Value.') . PHP_EOL;
+                    return false;
+                }
+                return $result;
             case 'showAlarmHTMLPlaylist':
                 $this->UpdateFormField('Table', 'enabled', (bool) $Value);
                 $this->UpdateFormField('Columns', 'enabled', (bool) $Value);
@@ -867,7 +967,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
             default:
                 $AlarmIdent = $this->SplitAlarmIdent($Ident);
                 if ($AlarmIdent === null) {
-                    trigger_error($this->Translate('Invalid ident'), E_USER_NOTICE);
+                    echo $this->Translate('Invalid ident') . PHP_EOL;
                     return false;
                 }
                 [$Prefix, $Index] = $AlarmIdent;
@@ -891,12 +991,103 @@ class SqueezeboxAlarm extends IPSModuleStrict
                         }
                         break;
                     default:
-                        trigger_error($this->Translate('Invalid ident'), E_USER_NOTICE);
+                        echo $this->Translate('Invalid ident') . PHP_EOL;
                         return false;
                 }
                 break;
         }
         return $result;
+    }
+
+    /**
+     * GetTileSounds
+     * Die Wecktöne für die Kachel in der Reihenfolge des LMS.
+     *
+     * @return array Liste mit c (Kategorie), t (Titel) und u (Adresse, leer = aktuelle Playlist).
+     */
+    private function GetTileSounds(): array
+    {
+        $Sounds = [];
+        foreach ($this->Multi_Playlist as $Item) {
+            $Sounds[] = ['c' => (string) ($Item['Category'] ?? ''), 't' => (string) ($Item['Title'] ?? ''), 'u' => (string) ($Item['Url'] ?? '')];
+        }
+        return $Sounds;
+    }
+
+    /**
+     * ChangeAlarmFromTile
+     * Ändert einen Wecker auf Wunsch der Kachel. Zeit, Wochentage und Aktiv gehen direkt an den LMS;
+     * das Ereignis in Symcon folgt über die Benachrichtigung des LMS.
+     *
+     * @param mixed $Value JSON-Text [Index, Feld, Wert].
+     * @return ?bool true bei Erfolg, false bei einem bereits gemeldeten Fehler, null bei unzulässiger Angabe.
+     */
+    private function ChangeAlarmFromTile(mixed $Value): ?bool
+    {
+        $Request = is_string($Value) ? json_decode($Value, true) : null;
+        if (!is_array($Request) || !array_is_list($Request) || (count($Request) != 3) || !is_int($Request[0]) || !is_string($Request[1])) {
+            return null;
+        }
+        [$Index, $Field, $New] = $Request;
+        if (($Index < 0) || ($Index >= self::MaxAlarms)) {
+            return null;
+        }
+        switch ($Field) {
+            case 'on':
+                return is_bool($New) ? $this->UpdateAlarm($Index, 'enabled:' . (int) $New) : null;
+            case 'time':
+                return (is_int($New) && ($New >= 0) && ($New < 86400)) ? $this->UpdateAlarm($Index, 'time:' . $New) : null;
+            case 'dow':
+                if (!is_array($New) || !array_is_list($New) || (count($New) > 7)) {
+                    return null;
+                }
+                foreach ($New as $Day) {
+                    if (!is_int($Day) || ($Day < 0) || ($Day > 6)) {
+                        return null;
+                    }
+                }
+                $New = array_values(array_unique($New));
+                sort($New);
+                return $this->UpdateAlarm($Index, 'dow:' . implode(',', $New));
+            case 'vol':
+                return is_int($New) ? $this->SetVolume($Index, $New) : null;
+            case 'rep':
+                return is_bool($New) ? $this->SetRepeat($Index, $New) : null;
+            case 'shuf':
+                return is_int($New) ? $this->SetShuffle($Index, $New) : null;
+            case 'url':
+                // Nur Wecktöne, die der LMS anbietet; leer = aktuelle Playlist
+                if (!is_string($New) || (($New !== '') && !in_array($New, array_column($this->Multi_Playlist, 'Url'), true))) {
+                    return null;
+                }
+                return $this->SetPlaylist($Index, $New);
+            case 'delete':
+                return ($New === true) ? $this->DelAlarm($Index) : null;
+        }
+        return null;
+    }
+
+    /**
+     * UpdateAlarm
+     * Sendet eine Änderung eines Weckers an den LMS.
+     *
+     * @param int $AlarmIndex Index des Weckers.
+     * @param string $Param Der geänderte Wert als Parameter des LMS (z.B. 'time:25200').
+     * @return bool true bei Erfolg, sonst false (der Fehler wurde gemeldet).
+     */
+    private function UpdateAlarm(int $AlarmIndex, string $Param): bool
+    {
+        $Alarm = $this->Alarms->GetByIndex($AlarmIndex);
+        if ($Alarm === false) {
+            echo sprintf($this->Translate('%s out of range.'), 'AlarmIndex') . PHP_EOL;
+            return false;
+        }
+        $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['alarm', 'update'], ['id:' . $Alarm->Id, $Param]));
+        if ($LMSData === null) {
+            return false;
+        }
+        $Data = (new \SqueezeBox\LMSTaggingArray($LMSData->Data, ''))->DataArray();
+        return $this->CheckResponse(isset($Data['Id']) && ((string) $Data['Id'] === (string) $Alarm->Id));
     }
 
     /**
@@ -1213,7 +1404,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
             \SqueezeBox\Alarm\Variables::AlarmShuffle . $Alarm->Index,
             sprintf($this->Translate('Alarm %d playlist shuffle'), $Alarm->Index + 1),
             [
-                \SqueezeBox\Presentation::Icon         => 'Shuffle',
+                \SqueezeBox\Presentation::Icon         => 'shuffle',
                 \SqueezeBox\Presentation::Type         => VARIABLE_PRESENTATION_ENUMERATION,
                 \SqueezeBox\Presentation\Enum::Options => json_encode(
                     [
@@ -1251,7 +1442,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
             \SqueezeBox\Alarm\Variables::AlarmRepeat . $Alarm->Index,
             sprintf($this->Translate('Alarm %d repeat'), $Alarm->Index + 1),
             [
-                \SqueezeBox\Presentation::Icon         => 'Repeat',
+                \SqueezeBox\Presentation::Icon         => 'repeat',
                 \SqueezeBox\Presentation::Type         => VARIABLE_PRESENTATION_ENUMERATION,
                 \SqueezeBox\Presentation\Enum::Layout  => 0,
                 \SqueezeBox\Presentation\Enum::Options => json_encode(
@@ -1277,7 +1468,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
             (($Alarm->Index + 1) * 10) + 4
         )) {
             $this->EnableAction(\SqueezeBox\Alarm\Variables::AlarmRepeat . $Alarm->Index);
-            IPS_SetIcon($this->FindIDForIdent(\SqueezeBox\Alarm\Variables::AlarmRepeat . $Alarm->Index), 'Repeat');
+            IPS_SetIcon($this->FindIDForIdent(\SqueezeBox\Alarm\Variables::AlarmRepeat . $Alarm->Index), 'repeat');
         }
         $this->SetValueInteger(\SqueezeBox\Alarm\Variables::AlarmRepeat . $Alarm->Index, (int) $Alarm->Repeat);
 
@@ -1286,7 +1477,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
             sprintf($this->Translate('Alarm %d volume'), $Alarm->Index + 1),
             [
                 \SqueezeBox\Presentation::Type                 => VARIABLE_PRESENTATION_SLIDER,
-                \SqueezeBox\Presentation::Icon                 => 'Speaker',
+                \SqueezeBox\Presentation::Icon                 => 'volume-high',
                 \SqueezeBox\Presentation\Slider::Min           => 0,
                 \SqueezeBox\Presentation\Slider::Max           => 100,
                 \SqueezeBox\Presentation\Slider::Step          => 1,
@@ -1641,6 +1832,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
     private function Send(\SqueezeBox\LMSData $LMSData): ?\SqueezeBox\LMSData
     {
         if ($this->ReadPropertyString(\SqueezeBox\Alarm\Property::Address) == '') {
+            echo $this->Translate('Address is not configured.') . PHP_EOL;
             return null;
         }
         try {
@@ -1648,7 +1840,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
                 throw new Exception($this->Translate('Instance has no active parent.'), E_USER_NOTICE);
             }
         } catch (Exception $exc) {
-            trigger_error($exc->getMessage(), E_USER_NOTICE);
+            echo $exc->getMessage() . PHP_EOL;
             return null;
         }
         $LMSData->Address = $this->ReadPropertyString(\SqueezeBox\Alarm\Property::Address);
@@ -1665,6 +1857,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
     private function SendDirect(\SqueezeBox\LMSData $LMSData): ?\SqueezeBox\LMSData
     {
         if ($this->ReadPropertyString(\SqueezeBox\Alarm\Property::Address) == '') {
+            echo $this->Translate('Address is not configured.') . PHP_EOL;
             return null;
         }
         try {
@@ -1673,7 +1866,7 @@ class SqueezeboxAlarm extends IPSModuleStrict
             }
         } catch (Exception $ex) {
             $this->SendDebug('Receive Direct', $ex->getMessage(), 0);
-            trigger_error($ex->getMessage(), E_USER_NOTICE);
+            echo $ex->getMessage() . PHP_EOL;
             return null;
         }
         $LMSData->Address = $this->ReadPropertyString(\SqueezeBox\Alarm\Property::Address);

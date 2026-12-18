@@ -15,7 +15,7 @@ class InstanceTest extends ModuleTestCase
      */
     public function testCreateModules(): void
     {
-        foreach ([self::DiscoveryID, self::ConfiguratorID, self::DeviceID, self::AlarmID] as $ModuleID) {
+        foreach ([self::DiscoveryID, self::ConfiguratorID, self::SplitterID, self::DeviceID, self::AlarmID, self::BatteryID, self::PlaylistID] as $ModuleID) {
             $iid = $this->createInstance($ModuleID);
             $this->assertTrue(IPS_InstanceExists($iid), $ModuleID);
         }

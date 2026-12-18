@@ -508,6 +508,7 @@ class LMSTaggingArray extends \stdClass
         'Genre_id'                => 1, //p
         'Hasitems'                => 0,
         'Id'                      => 1,
+        'Image'                   => 3,
         'Index'                   => 3,
         'Ip'                      => 3,
         'Icon'                    => 3,
@@ -559,6 +560,8 @@ class LMSTaggingArray extends \stdClass
      */
     public function __construct(array $TaggedData, $UsedIdIndex = 'id', $Filter = '')
     {
+        // Während eines Scans stellt der LMS 'rescan:1' vor die Einträge; das gehört zur Antwort, nicht zu einem Eintrag.
+        $TaggedData = array_values(array_filter($TaggedData, fn ($Line): bool => !str_starts_with((string) $Line, 'rescan:')));
         $id = -1;
         $DataArray = [];
         $UseIDs = false;
@@ -739,6 +742,8 @@ class LMSSongInfo extends \stdClass
      */
     public function __construct(array $TaggedData)
     {
+        // Während eines Scans stellt der LMS 'rescan:1' vor die Einträge; das gehört zur Antwort, nicht zu einem Eintrag.
+        $TaggedData = array_values(array_filter($TaggedData, fn ($Line): bool => !str_starts_with((string) $Line, 'rescan:')));
         $id = -1;
         $Songs = [];
         $Duration = 0;
@@ -847,7 +852,7 @@ trait LMSSongURL
     {
         $valid = strpos($SongURL, '://');
         if ($valid === false) {
-            trigger_error(sprintf($this->Translate('%s not valid.'), 'URL'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s not valid.'), 'URL') . PHP_EOL;
             return false;
         }
         $SongURL = str_replace('\\', '/', $SongURL);

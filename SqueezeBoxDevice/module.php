@@ -13,7 +13,7 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/../libs/DebugHelper.php';  // diverse Klassen
 require_once __DIR__ . '/../libs/SqueezeBoxClass.php';  // diverse Klassen
-require_once __DIR__ . '/../libs/ActionErrorHandler.php';  // Meldungen bei Bedienaktionen
+require_once __DIR__ . '/../libs/MessageHelper.php';  // Fehlermeldungen
 
 eval('declare(strict_types=1);namespace SqueezeboxDevice {?>' . file_get_contents(__DIR__ . '/../libs/helper/BufferHelper.php') . '}');
 eval('declare(strict_types=1);namespace SqueezeboxDevice {?>' . file_get_contents(__DIR__ . '/../libs/helper/ParentIOHelper.php') . '}');
@@ -59,7 +59,7 @@ eval('declare(strict_types=1);namespace SqueezeboxDevice {?>' . file_get_content
 class Squeezebox extends IPSModuleStrict
 {
     use \SqueezeBox\LMSSocket,
-        \SqueezeBox\ActionErrorHandler,
+        \SqueezeBox\MessageHelper,
         \SqueezeBox\LMSHTMLTable,
         \SqueezeBox\LMSSongUrl,
         \SqueezeBox\LMSCover,
@@ -332,7 +332,7 @@ class Squeezebox extends IPSModuleStrict
                 'Volume',
                 [
                     \SqueezeBox\Presentation::Type                 => VARIABLE_PRESENTATION_SLIDER,
-                    \SqueezeBox\Presentation::Icon                 => 'Speaker',
+                    \SqueezeBox\Presentation::Icon                 => 'volume-high',
                     \SqueezeBox\Presentation\Slider::Min           => 0,
                     \SqueezeBox\Presentation\Slider::Max           => 100,
                     \SqueezeBox\Presentation\Slider::Step          => 1,
@@ -489,7 +489,7 @@ class Squeezebox extends IPSModuleStrict
                 \SqueezeBox\Device\Variables::Randomplay,
                 $this->Translate('Randomplay'),
                 [
-                    \SqueezeBox\Presentation::Icon         => 'Shuffle',
+                    \SqueezeBox\Presentation::Icon         => 'shuffle',
                     \SqueezeBox\Presentation::Type         => VARIABLE_PRESENTATION_ENUMERATION,
                     \SqueezeBox\Presentation\Enum::Options => json_encode([
                         [
@@ -578,7 +578,7 @@ class Squeezebox extends IPSModuleStrict
             \SqueezeBox\Device\Variables::Shuffle,
             $this->Translate('Shuffle'),
             [
-                \SqueezeBox\Presentation::Icon         => 'Shuffle',
+                \SqueezeBox\Presentation::Icon         => 'shuffle',
                 \SqueezeBox\Presentation::Type         => VARIABLE_PRESENTATION_ENUMERATION,
                 \SqueezeBox\Presentation\Enum::Layout  => 0,
                 \SqueezeBox\Presentation\Enum::Options => json_encode(
@@ -618,7 +618,7 @@ class Squeezebox extends IPSModuleStrict
             $this->Translate('Repeat'),
             '~Repeat',
             /*[
-                \SqueezeBox\Presentation::Icon         => 'Repeat',
+                \SqueezeBox\Presentation::Icon         => 'repeat',
                 \SqueezeBox\Presentation::Type         => VARIABLE_PRESENTATION_ENUMERATION,
                 \SqueezeBox\Presentation\Enum::Layout  => 0,
                 \SqueezeBox\Presentation\Enum::Options => json_encode(
@@ -711,32 +711,30 @@ class Squeezebox extends IPSModuleStrict
             [],
             23
         );
+        // Fortschritt für die Mediaplayer-Kachel (USAGE_TYPE 4). Die Aktion bleibt immer aktiv: Ein Schieberegler
+        // ohne Aktion zeigt in der Kachel nur den Rohwert. Nicht durchsuchbare Titel lehnt RequestAction ab.
         $this->RegisterVariableFloat(
             \SqueezeBox\Device\Variables::Position2,
             'Position',
-            // @todo @Symcon Bringt die Media-Kachel zum Absturz.
-            // Und geht mit Dynamischen Variablen-Aktionen (wenn Stream nicht seekable ist) auch nicht.
-            // Lösung?
-            /*[
-               \SqueezeBox\Presentation::Type                 => VARIABLE_PRESENTATION_SLIDER,
-               \SqueezeBox\Presentation::Icon                 => 'bars-progress',
-               \SqueezeBox\Presentation\Slider::Min           => 0,
-               \SqueezeBox\Presentation\Slider::Max           => 100,
-               \SqueezeBox\Presentation\Slider::Step          => 0.1,
-               \SqueezeBox\Presentation\Slider::Digits        => 1,
-               \SqueezeBox\Presentation\Slider::Type          => 5,
-               \SqueezeBox\Presentation\Slider::Percentage    => true,
-               \SqueezeBox\Presentation\Slider::Prefix        => '',
-               \SqueezeBox\Presentation\Slider::Suffix        => $this->Translate(' %'),
-               \SqueezeBox\Presentation\Slider::IntervalsUsed => false,
-               \SqueezeBox\Presentation\Slider::Intervals     => '[]',
-               \SqueezeBox\Presentation\Slider::GradientType  => 0,
-               \SqueezeBox\Presentation\Slider::Gradient      => '[]',
-        ]*/
-            '~Progress',
+            [
+                \SqueezeBox\Presentation::Type                 => VARIABLE_PRESENTATION_SLIDER,
+                \SqueezeBox\Presentation::Icon                 => 'bars-progress',
+                \SqueezeBox\Presentation\Slider::Min           => 0,
+                \SqueezeBox\Presentation\Slider::Max           => 100,
+                \SqueezeBox\Presentation\Slider::Step          => 0.1,
+                \SqueezeBox\Presentation\Slider::Digits        => 1,
+                \SqueezeBox\Presentation\Slider::Type          => 4,
+                \SqueezeBox\Presentation\Slider::Percentage    => false,
+                \SqueezeBox\Presentation\Slider::Prefix        => '',
+                \SqueezeBox\Presentation\Slider::Suffix        => ' %',
+                \SqueezeBox\Presentation\Slider::IntervalsUsed => false,
+                \SqueezeBox\Presentation\Slider::Intervals     => '[]',
+                \SqueezeBox\Presentation\Slider::GradientType  => 0,
+                \SqueezeBox\Presentation\Slider::Gradient      => '[]'
+            ],
             26
         );
-        $this->_RefreshPositionAction();
+        $this->EnableAction(\SqueezeBox\Device\Variables::Position2);
         if ($this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnableSleepTimer)) {
             $this->RegisterVariableInteger(
                 \SqueezeBox\Device\Variables::SleepTimer,
@@ -839,6 +837,7 @@ class Squeezebox extends IPSModuleStrict
         $this->UnregisterProfile('LSQ.Volume');
         $this->UnregisterProfile('LSQ.Intensity');
         $this->UnregisterProfile('LSQ.Repeat');
+        $this->UnregisterProfile('LSQ.Randomplay');
         $this->UnregisterProfile('LSQ.Preset');
         $this->UnregisterProfile('LSQ.Pitch');
         $this->UnregisterProfile('LSQ.Sync.' . $this->InstanceID);
@@ -1030,35 +1029,35 @@ class Squeezebox extends IPSModuleStrict
                 break;
             case \SqueezeBox\Device\Variables::Bass:
                 if (!$this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnableBass)) {
-                    trigger_error($this->Translate('Invalid ident'), E_USER_NOTICE);
+                    echo $this->Translate('Invalid ident') . PHP_EOL;
                     return false;
                 }
                 $LMSResponse = new \SqueezeBox\LMSData(['mixer', 'bass'], '?');
                 break;
             case \SqueezeBox\Device\Variables::Treble:
                 if (!$this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnableTreble)) {
-                    trigger_error($this->Translate('Invalid ident'), E_USER_NOTICE);
+                    echo $this->Translate('Invalid ident') . PHP_EOL;
                     return false;
                 }
                 $LMSResponse = new \SqueezeBox\LMSData(['mixer', 'treble'], '?');
                 break;
             case \SqueezeBox\Device\Variables::Pitch:
                 if (!$this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnablePitch)) {
-                    trigger_error($this->Translate('Invalid ident'), E_USER_NOTICE);
+                    echo $this->Translate('Invalid ident') . PHP_EOL;
                     return false;
                 }
                 $LMSResponse = new \SqueezeBox\LMSData(['mixer', 'pitch'], '?');
                 break;
             case \SqueezeBox\Device\Variables::Randomplay:
                 if (!$this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnableRandomPlay)) {
-                    trigger_error($this->Translate('Invalid ident'), E_USER_NOTICE);
+                    echo $this->Translate('Invalid ident') . PHP_EOL;
                     return false;
                 }
                 $LMSResponse = new \SqueezeBox\LMSData('randomplayisactive', '');
                 break;
             case \SqueezeBox\Device\Variables::Sync:
                 if (!$this->ReadPropertyBoolean(\SqueezeBox\Device\Property::ShowSyncControl)) {
-                    trigger_error($this->Translate('Invalid ident'), E_USER_NOTICE);
+                    echo $this->Translate('Invalid ident') . PHP_EOL;
                     return false;
                 }
                 $LMSResponse = new \SqueezeBox\LMSData('sync', '?');
@@ -1110,7 +1109,7 @@ class Squeezebox extends IPSModuleStrict
                 $LMSResponse = new \SqueezeBox\LMSData('remote', '?');
                 break;
             default:
-                trigger_error($this->Translate('Invalid ident'), E_USER_NOTICE);
+                echo $this->Translate('Invalid ident') . PHP_EOL;
                 return false;
         }
         $LMSResponse = $this->SendDirect($LMSResponse);
@@ -1118,7 +1117,7 @@ class Squeezebox extends IPSModuleStrict
             return false;
         }
         if ($LMSResponse->Data[0] == '?') {
-            return false;
+            return $this->CheckResponse(false);
         }
         return $this->DecodeLMSResponse($LMSResponse);
     }
@@ -1135,27 +1134,27 @@ class Squeezebox extends IPSModuleStrict
     {
         $id = @IPS_GetInstance($SlaveInstanceID);
         if ($id === false) {
-            trigger_error($this->Translate('Unknown LSQ_PlayerInstanz'), E_USER_NOTICE);
+            echo $this->Translate('Unknown LSQ_PlayerInstanz') . PHP_EOL;
             return false;
         }
         if ($id['ModuleInfo']['ModuleID'] != \SqueezeBox\GUID::Squeezebox) {
-            trigger_error($this->Translate('SlaveInstance in not a LSQ_PlayerInstanz'), E_USER_NOTICE);
+            echo $this->Translate('SlaveInstance in not a LSQ_PlayerInstanz') . PHP_EOL;
             return false;
         }
         if ($id['ConnectionID'] != $this->ParentID) {
-            trigger_error($this->Translate('Player is not connected to this LMS.'), E_USER_NOTICE);
+            echo $this->Translate('Player is not connected to this LMS.') . PHP_EOL;
             return false;
         }
         $ClientMac = IPS_GetProperty($SlaveInstanceID, \SqueezeBox\Device\Property::Address);
         if (($ClientMac === '') || ($ClientMac === false)) {
-            trigger_error($this->Translate('SlaveInstance Address is not set.'), E_USER_NOTICE);
+            echo $this->Translate('SlaveInstance Address is not set.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData('sync', $ClientMac));
         if ($LMSData === null) {
             return false;
         }
-        return $LMSData->Data[0] == $ClientMac;
+        return $this->CheckResponse($LMSData->Data[0] == $ClientMac);
     }
 
     /**
@@ -1199,7 +1198,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return $LMSData->Data[0] == '-';
+        return $this->CheckResponse($LMSData->Data[0] == '-');
     }
 
     /**
@@ -1213,7 +1212,7 @@ class Squeezebox extends IPSModuleStrict
     public function SetName(string $Name): bool
     {
         if ($Name == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Name'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Name') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData('name', $Name));
@@ -1221,7 +1220,7 @@ class Squeezebox extends IPSModuleStrict
             return false;
         }
         $this->_SetNewName($LMSData->Data[0]);
-        return $LMSData->Data[0] == $Name;
+        return $this->CheckResponse($LMSData->Data[0] == $Name);
     }
 
     /**
@@ -1255,7 +1254,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return (int) $LMSData->Data[0] == (int) $Value;
+        return $this->CheckResponse((int) $LMSData->Data[0] == (int) $Value);
     }
 
     /**
@@ -1269,7 +1268,7 @@ class Squeezebox extends IPSModuleStrict
     public function SetSleep(int $Seconds): bool
     {
         if ($Seconds < 0) {
-            trigger_error($this->Translate('Seconds invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Seconds invalid.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData('sleep', (string) $Seconds));
@@ -1277,7 +1276,7 @@ class Squeezebox extends IPSModuleStrict
             return false;
         }
         $this->_SetNewSleepTimeout((int) $LMSData->Data[0]);
-        return (int) $LMSData->Data[0] == $Seconds;
+        return $this->CheckResponse((int) $LMSData->Data[0] == $Seconds);
     }
 
     /**
@@ -1294,7 +1293,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return (int) $LMSData->Data[0] == (int) $Value;
+        return $this->CheckResponse((int) $LMSData->Data[0] == (int) $Value);
     }
 
     /**
@@ -1308,14 +1307,14 @@ class Squeezebox extends IPSModuleStrict
     public function SetVolume(int $Value): bool
     {
         if (($Value < 0) || ($Value > 100)) {
-            trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Value invalid.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['mixer', 'volume'], (string) $Value));
         if ($LMSData === null) {
             return false;
         }
-        return (int) $LMSData->Data[0] == $Value;
+        return $this->CheckResponse((int) $LMSData->Data[0] == $Value);
     }
 
     /**
@@ -1329,18 +1328,18 @@ class Squeezebox extends IPSModuleStrict
     public function SetVolumeEx(string $Value): bool
     {
         if (!in_array(substr($Value, 0, 1), ['-', '+'])) {
-            trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Value invalid.') . PHP_EOL;
             return false;
         }
         if (((int) $Value < -100) || ((int) $Value > 100)) {
-            trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Value invalid.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['mixer', 'volume'], $Value));
         if ($LMSData === null) {
             return false;
         }
-        return (int) $LMSData->Data[0] == $Value;
+        return $this->CheckResponse((int) $LMSData->Data[0] == $Value);
     }
 
     /**
@@ -1354,18 +1353,18 @@ class Squeezebox extends IPSModuleStrict
     public function SetBass(int $Value): bool
     {
         if (!$this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnableBass)) {
-            trigger_error($this->Translate('bass control not enabled'), E_USER_NOTICE);
+            echo $this->Translate('bass control not enabled') . PHP_EOL;
             return false;
         }
         if (($Value < 0) || ($Value > 100)) {
-            trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Value invalid.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['mixer', 'bass'], (string) $Value));
         if ($LMSData === null) {
             return false;
         }
-        return (int) $LMSData->Data[0] == $Value;
+        return $this->CheckResponse((int) $LMSData->Data[0] == $Value);
     }
 
     /**
@@ -1379,22 +1378,22 @@ class Squeezebox extends IPSModuleStrict
     public function SetBassEx(string $Value): bool
     {
         if (!$this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnableBass)) {
-            trigger_error($this->Translate('bass control not enabled'), E_USER_NOTICE);
+            echo $this->Translate('bass control not enabled') . PHP_EOL;
             return false;
         }
         if (!in_array(substr($Value, 0, 1), ['-', '+'])) {
-            trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Value invalid.') . PHP_EOL;
             return false;
         }
         if (((int) $Value < -100) || ((int) $Value > 100)) {
-            trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Value invalid.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['mixer', 'bass'], $Value));
         if ($LMSData === null) {
             return false;
         }
-        return (int) $LMSData->Data[0] == $Value;
+        return $this->CheckResponse((int) $LMSData->Data[0] == $Value);
     }
 
     /**
@@ -1408,18 +1407,18 @@ class Squeezebox extends IPSModuleStrict
     public function SetTreble(int $Value): bool
     {
         if (!$this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnableTreble)) {
-            trigger_error($this->Translate('treble control not enabled'), E_USER_NOTICE);
+            echo $this->Translate('treble control not enabled') . PHP_EOL;
             return false;
         }
         if (($Value < 0) || ($Value > 100)) {
-            trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Value invalid.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['mixer', 'treble'], (string) $Value));
         if ($LMSData === null) {
             return false;
         }
-        return (int) $LMSData->Data[0] == $Value;
+        return $this->CheckResponse((int) $LMSData->Data[0] == $Value);
     }
 
     /**
@@ -1433,22 +1432,22 @@ class Squeezebox extends IPSModuleStrict
     public function SetTrebleEx(string $Value): bool
     {
         if (!$this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnableTreble)) {
-            trigger_error($this->Translate('treble control not enabled'), E_USER_NOTICE);
+            echo $this->Translate('treble control not enabled') . PHP_EOL;
             return false;
         }
         if (!in_array(substr($Value, 0, 1), ['-', '+'])) {
-            trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Value invalid.') . PHP_EOL;
             return false;
         }
         if (((int) $Value < -100) || ((int) $Value > 100)) {
-            trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Value invalid.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['mixer', 'treble'], $Value));
         if ($LMSData === null) {
             return false;
         }
-        return (int) $LMSData->Data[0] == $Value;
+        return $this->CheckResponse((int) $LMSData->Data[0] == $Value);
     }
 
     /**
@@ -1462,18 +1461,18 @@ class Squeezebox extends IPSModuleStrict
     public function SetPitch(int $Value): bool
     {
         if (!$this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnablePitch)) {
-            trigger_error($this->Translate('pitch control not enabled'), E_USER_NOTICE);
+            echo $this->Translate('pitch control not enabled') . PHP_EOL;
             return false;
         }
         if (($Value < 80) || ($Value > 120)) {
-            trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Value invalid.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['mixer', 'pitch'], (string) $Value));
         if ($LMSData === null) {
             return false;
         }
-        return (int) $LMSData->Data[0] == $Value;
+        return $this->CheckResponse((int) $LMSData->Data[0] == $Value);
     }
 
     /**
@@ -1487,22 +1486,22 @@ class Squeezebox extends IPSModuleStrict
     public function SetPitchEx(string $Value): bool
     {
         if (!$this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnablePitch)) {
-            trigger_error($this->Translate('pitch control not enabled'), E_USER_NOTICE);
+            echo $this->Translate('pitch control not enabled') . PHP_EOL;
             return false;
         }
         if (!in_array(substr($Value, 0, 1), ['-', '+'])) {
-            trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Value invalid.') . PHP_EOL;
             return false;
         }
         if (((int) $Value < -40) || ((int) $Value > 40)) {
-            trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+            echo $this->Translate('Value invalid.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['mixer', 'pitch'], $Value));
         if ($LMSData === null) {
             return false;
         }
-        return (int) $LMSData->Data[0] == $Value;
+        return $this->CheckResponse((int) $LMSData->Data[0] == $Value);
     }
 
     /**
@@ -1518,7 +1517,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return $LMSData->Data[0] == 'jump_rew';
+        return $this->CheckResponse($LMSData->Data[0] == 'jump_rew');
     }
 
     /**
@@ -1534,7 +1533,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return $LMSData->Data[0] == 'jump_fwd';
+        return $this->CheckResponse($LMSData->Data[0] == 'jump_fwd');
     }
 
     /**
@@ -1548,7 +1547,7 @@ class Squeezebox extends IPSModuleStrict
     public function SelectPreset(int $Value): bool
     {
         if (($Value < 1) || ($Value > 10)) {
-            trigger_error(sprintf($this->Translate('%s out of range.'), 'Value'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s out of range.'), 'Value') . PHP_EOL;
             return false;
         }
         $Value = 'preset_' . $Value . '.single';
@@ -1556,7 +1555,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return $LMSData->Data[0] == $Value;
+        return $this->CheckResponse($LMSData->Data[0] == $Value);
     }
 
     /**
@@ -1621,7 +1620,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return $LMSData->Data[0] == '1';
+        return $this->CheckResponse($LMSData->Data[0] == '1');
     }
 
     /**
@@ -1635,14 +1634,14 @@ class Squeezebox extends IPSModuleStrict
     public function SetPosition(int $Value): bool
     {
         if ($Value > $this->DurationRAW) {
-            trigger_error($this->Translate('Value greater as duration'), E_USER_NOTICE);
+            echo $this->Translate('Value greater as duration') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData('time', (string) $Value));
         if ($LMSData === null) {
             return false;
         }
-        return $Value == $LMSData->Data[0];
+        return $this->CheckResponse($Value == $LMSData->Data[0]);
     }
 
     /**
@@ -1801,7 +1800,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return $ButtonCode == $LMSData->Data[0];
+        return $this->CheckResponse($ButtonCode == $LMSData->Data[0]);
     }
 
     /**
@@ -1835,7 +1834,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return self::IsSameSongURL($URL, (string) $LMSData->Data[0]);
+        return $this->CheckResponse(self::IsSameSongURL($URL, (string) $LMSData->Data[0]));
     }
 
     /**
@@ -1866,7 +1865,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return self::IsSameSongURL($URL, (string) $LMSData->Data[0]);
+        return $this->CheckResponse(self::IsSameSongURL($URL, (string) $LMSData->Data[0]));
     }
 
     /**
@@ -1924,7 +1923,7 @@ class Squeezebox extends IPSModuleStrict
             return false;
         }
 
-        return self::IsSameSongURL($URL, (string) $LMSData->Data[0]);
+        return $this->CheckResponse(self::IsSameSongURL($URL, (string) $LMSData->Data[0]));
     }
 
     /**
@@ -1941,7 +1940,7 @@ class Squeezebox extends IPSModuleStrict
     {
         // Bei Zufallswiedergabe beziehen sich Positionen und 'playlist move' auf die gemischte Reihenfolge (live geprüft).
         if ($this->GetValue(\SqueezeBox\Device\Variables::Shuffle) != 0) {
-            trigger_error($this->Translate('Not possible while shuffle is active.'), E_USER_NOTICE);
+            echo $this->Translate('Not possible while shuffle is active.') . PHP_EOL;
             return false;
         }
         $OldTracks = $this->_GetTrackCount();
@@ -1949,7 +1948,7 @@ class Squeezebox extends IPSModuleStrict
             return false;
         }
         if (($Position < 1) || ($Position > $OldTracks + 1)) {
-            trigger_error(sprintf($this->Translate('%s out of range.'), 'Position'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s out of range.'), 'Position') . PHP_EOL;
             return false;
         }
         if (!$this->AddToPlaylistByUrlEx($URL, '')) {
@@ -1987,7 +1986,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return self::IsSameSongURL($URL, (string) $LMSData->Data[0]);
+        return $this->CheckResponse(self::IsSameSongURL($URL, (string) $LMSData->Data[0]));
     }
 
     /**
@@ -2008,7 +2007,7 @@ class Squeezebox extends IPSModuleStrict
             return false;
         }
         if (($LMSData->Data[0] != $Position) || ($LMSData->Data[1] != $NewPosition)) {
-            trigger_error($this->Translate('Error on move song in playlist.'), E_USER_NOTICE);
+            echo $this->Translate('Error on move song in playlist.') . PHP_EOL;
             return false;
         }
         return true;
@@ -2032,7 +2031,7 @@ class Squeezebox extends IPSModuleStrict
         }
         // Der LMS bestätigt mit dem Echo des Index.
         if ($LMSData->Data[0] !== (string) $Position) {
-            trigger_error($this->Translate('Error delete song from playlist.'), E_USER_NOTICE);
+            echo $this->Translate('Error delete song from playlist.') . PHP_EOL;
             return false;
         }
         return true;
@@ -2049,14 +2048,14 @@ class Squeezebox extends IPSModuleStrict
     public function PreviewPlaylistStart(string $Name): bool
     {
         if ($Name == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Name'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Name') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'preview'], 'url:' . $Name));
         if ($LMSData === null) {
             return false;
         }
-        return $LMSData->Data[0] == 'url:' . $Name;
+        return $this->CheckResponse($LMSData->Data[0] == 'url:' . $Name);
     }
 
     /**
@@ -2085,14 +2084,14 @@ class Squeezebox extends IPSModuleStrict
     public function SavePlaylist(string $Name): bool
     {
         if ($Name == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Name'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Name') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'save'], [$Name, 'silent:1']));
         if ($LMSData === null) {
             return false;
         }
-        return $LMSData->Data[0] == $Name;
+        return $this->CheckResponse($LMSData->Data[0] == $Name);
     }
 
     /**
@@ -2116,7 +2115,7 @@ class Squeezebox extends IPSModuleStrict
     public function ResumePlaylist(string $Name): bool|string
     {
         if ($Name == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Name'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Name') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'resume'], [$Name, 'noplay:1']));
@@ -2125,7 +2124,7 @@ class Squeezebox extends IPSModuleStrict
         }
         $ret = $LMSData->Data[0];
         if (($ret == '/' . $Name) || ($ret == '\\' . $Name)) {
-            trigger_error($this->Translate('Playlist not found.'), E_USER_NOTICE);
+            echo $this->Translate('Playlist not found.') . PHP_EOL;
             return false;
         }
         return $ret;
@@ -2145,7 +2144,7 @@ class Squeezebox extends IPSModuleStrict
             return false;
         }
         if ($LMSData->Data[0] != $Playlist) {
-            trigger_error($this->Translate('TempPlaylist not found.'), E_USER_NOTICE);
+            echo $this->Translate('TempPlaylist not found.') . PHP_EOL;
             return false;
         }
         return true;
@@ -2161,7 +2160,7 @@ class Squeezebox extends IPSModuleStrict
     public function LoadPlaylist(string $Name): bool|string
     {
         if ($Name == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Name'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Name') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'load'], [$Name, 'noplay:1']));
@@ -2170,7 +2169,7 @@ class Squeezebox extends IPSModuleStrict
         }
         $ret = $LMSData->Data[0];
         if (($ret == '/' . $Name) || ($ret == '\\' . $Name)) {
-            trigger_error($this->Translate('Playlist not found.'), E_USER_NOTICE);
+            echo $this->Translate('Playlist not found.') . PHP_EOL;
             return false;
         }
         return $ret;
@@ -2231,7 +2230,7 @@ class Squeezebox extends IPSModuleStrict
     public function LoadPlaylistByTrackTitel(string $Titel): bool
     {
         if ($Titel == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Titel'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Titel') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'loadtracks'], 'track.titlesearch=' . $Titel));
@@ -2252,7 +2251,7 @@ class Squeezebox extends IPSModuleStrict
     public function LoadPlaylistByAlbumTitel(string $Titel): bool
     {
         if ($Titel == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Titel'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Titel') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'loadtracks'], 'album.titlesearch=' . $Titel));
@@ -2273,7 +2272,7 @@ class Squeezebox extends IPSModuleStrict
     public function LoadPlaylistByArtistName(string $Name): bool
     {
         if ($Name == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Name'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Name') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'loadtracks'], 'contributor.namesearch=' . $Name));
@@ -2317,7 +2316,7 @@ class Squeezebox extends IPSModuleStrict
     public function AddToPlaylistByTrackTitel(string $Titel): bool
     {
         if ($Titel == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Titel'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Titel') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'addtracks'], 'track.titlesearch=' . $Titel));
@@ -2338,7 +2337,7 @@ class Squeezebox extends IPSModuleStrict
     public function AddToPlaylistByAlbumTitel(string $Titel): bool
     {
         if ($Titel == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Titel'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Titel') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'addtracks'], 'album.titlesearch=' . $Titel));
@@ -2359,7 +2358,7 @@ class Squeezebox extends IPSModuleStrict
     public function AddToPlaylistByArtistName(string $Name): bool
     {
         if ($Name == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Name'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Name') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'addtracks'], 'contributor.namesearch=' . $Name));
@@ -2484,7 +2483,7 @@ class Squeezebox extends IPSModuleStrict
         $Song = (new \SqueezeBox\LMSSongInfo($LMSData->Data))->GetSong();
         if (!isset($Song['Url'])) {
             // Der LMS antwortet leer, wenn die aktuelle Playlist nicht aus einer gespeicherten Playlist stammt.
-            trigger_error($this->Translate('The current playlist is not a saved playlist.'), E_USER_NOTICE);
+            echo $this->Translate('The current playlist is not a saved playlist.') . PHP_EOL;
             return false;
         }
         return $Song['Url'];
@@ -2537,14 +2536,14 @@ class Squeezebox extends IPSModuleStrict
     public function GoToTrack(int $Index): bool
     {
         if (($Index < 1) || ($Index > $this->GetValue(\SqueezeBox\Device\Variables::Tracks))) {
-            trigger_error(sprintf($this->Translate('%s out of range.'), 'Index'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s out of range.'), 'Index') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'index'], (string) ($Index - 1)));
         if ($LMSData === null) {
             return false;
         }
-        return $LMSData->Data[0] == $Index - 1;
+        return $this->CheckResponse($LMSData->Data[0] == $Index - 1);
     }
 
     /**
@@ -2559,7 +2558,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return $LMSData->Data[0] == '+1';
+        return $this->CheckResponse($LMSData->Data[0] == '+1');
     }
 
     /**
@@ -2574,7 +2573,7 @@ class Squeezebox extends IPSModuleStrict
         if ($LMSData === null) {
             return false;
         }
-        return $LMSData->Data[0] == '-1';
+        return $this->CheckResponse($LMSData->Data[0] == '-1');
     }
 
     /**
@@ -2590,14 +2589,14 @@ class Squeezebox extends IPSModuleStrict
     public function SetShuffle(int $Value): bool
     {
         if (($Value < 0) || ($Value > 2)) {
-            trigger_error($this->Translate('Value must be 0, 1 or 2.'), E_USER_NOTICE);
+            echo $this->Translate('Value must be 0, 1 or 2.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'shuffle'], (string) $Value));
         if ($LMSData === null) {
             return false;
         }
-        return (int) $LMSData->Data[0] == $Value;
+        return $this->CheckResponse((int) $LMSData->Data[0] == $Value);
     }
 
     /**
@@ -2613,7 +2612,7 @@ class Squeezebox extends IPSModuleStrict
     public function SetRepeat(int $Value): bool
     {
         if (($Value < 0) || ($Value > 2)) {
-            trigger_error($this->Translate('Value must be 0, 1 or 2.'), E_USER_NOTICE);
+            echo $this->Translate('Value must be 0, 1 or 2.') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['playlist', 'repeat'], (string) $Value));
@@ -2621,7 +2620,7 @@ class Squeezebox extends IPSModuleStrict
             return false;
         }
 
-        return (int) $LMSData->Data[0] == $Value;
+        return $this->CheckResponse((int) $LMSData->Data[0] == $Value);
     }
 
     /**
@@ -2967,7 +2966,7 @@ class Squeezebox extends IPSModuleStrict
         $SongInfo = new \SqueezeBox\LMSSongInfo($LMSData->Data);
         $SongArray = $SongInfo->GetSong();
         if (count($SongArray) <= 1) {
-            trigger_error($this->Translate('Index not valid.'), E_USER_NOTICE);
+            echo $this->Translate('Index not valid.') . PHP_EOL;
             return false;
         }
         return $SongArray;
@@ -3107,7 +3106,7 @@ class Squeezebox extends IPSModuleStrict
     public function RandomplaySelectGenre(string $Genre, bool $Active): bool
     {
         if ($Genre == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Genre'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Genre') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData(['randomplaychoosegenre'], [$Genre, (int) $Active]));
@@ -3127,7 +3126,7 @@ class Squeezebox extends IPSModuleStrict
      */
     public function RequestAction(string $Ident, mixed $Value): void
     {
-        $this->ExecuteWithMessages(fn (): bool => $this->ExecuteAction($Ident, $Value));
+        $this->ExecuteAction($Ident, $Value);
     }
 
     /**
@@ -3227,7 +3226,7 @@ class Squeezebox extends IPSModuleStrict
      */
     protected function ProcessHookData(): void
     {
-        $this->ExecuteWithMessages(fn () => $this->HandleHookData());
+        $this->HandleHookData();
     }
 
     /**
@@ -3317,13 +3316,14 @@ class Squeezebox extends IPSModuleStrict
                 $result = $this->SetShuffle((int) $Value);
                 break;
             case \SqueezeBox\Device\Variables::Position2:
-                $Time = ($this->DurationRAW / 100) * (int) $Value;
-                $result = $this->SetPosition(intval($Time));
-                break;
             case \SqueezeBox\Device\Variables::Position:
                 if (!$this->isSeekable || ($this->DurationRAW <= 0)) {
-                    trigger_error($this->Translate('Position can only be set for seekable tracks'), E_USER_NOTICE);
+                    echo $this->Translate('Position can only be set for seekable tracks') . PHP_EOL;
                     return false;
+                }
+                if ($Ident == \SqueezeBox\Device\Variables::Position2) {
+                    // Prozent der Titeldauer
+                    $Value = ($this->DurationRAW / 100) * (float) $Value;
                 }
                 $result = $this->SetPosition((int) $Value);
                 break;
@@ -3379,7 +3379,7 @@ class Squeezebox extends IPSModuleStrict
                 $this->UpdateFormField('HTMLExpansionPanel', 'expanded', (bool) $Value);
                 return true;
             default:
-                trigger_error($this->Translate('Invalid ident') . ' ' . $Ident, E_USER_NOTICE);
+                echo $this->Translate('Invalid ident') . ' ' . $Ident . PHP_EOL;
                 return false;
         }
         return $result;
@@ -3639,7 +3639,7 @@ class Squeezebox extends IPSModuleStrict
         /** @var array $LMSTaggedData */
         $LMSTaggedData = (new \SqueezeBox\LMSTaggingArray($LMSData->Data))->DataArray();
         if (!array_key_exists('Count', $LMSTaggedData)) {
-            trigger_error($errormsg, E_USER_NOTICE);
+            echo $errormsg . PHP_EOL;
             return false;
         }
         return true;
@@ -3653,7 +3653,7 @@ class Squeezebox extends IPSModuleStrict
      */
     private function _InvalidActionValue(): void
     {
-        trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+        echo $this->Translate('Value invalid.') . PHP_EOL;
     }
 
     /**
@@ -3674,7 +3674,7 @@ class Squeezebox extends IPSModuleStrict
         }
         unset($Pattern);
         if (($Genre == '*') && ($Artist == '*') && ($Album == '*')) {
-            trigger_error($this->Translate('One search pattern is required'), E_USER_NOTICE);
+            echo $this->Translate('One search pattern is required') . PHP_EOL;
             return false;
         }
         return true;
@@ -3731,7 +3731,7 @@ class Squeezebox extends IPSModuleStrict
                     return;
                 }
             }
-            @$this->Send(new \SqueezeBox\LMSData(['status', '-', '1'], 'subscribe:0', false));
+            $this->Quiet(fn () => $this->Send(new \SqueezeBox\LMSData(['status', '-', '1'], 'subscribe:0', false)));
         }
         $this->isSubscribed = false;
     }
@@ -3984,7 +3984,6 @@ class Squeezebox extends IPSModuleStrict
         }
         $this->DurationRAW = $Duration;
         $this->SetValueInteger(\SqueezeBox\Device\Variables::Duration, $Duration);
-        $this->_RefreshPositionAction();
         if ($Duration == 0) {
             // Position, PositionText und Position2 zurücksetzen.
             $this->_SetNewTime(0);
@@ -4151,12 +4150,9 @@ class Squeezebox extends IPSModuleStrict
             ],
             12
         );
-        // Bei höchstens einem Titel gibt es nichts auszuwählen; der Regler (0 bis 1) wäre sonst bedienbar.
-        if ($Tracks > 1) {
-            $this->EnableAction(\SqueezeBox\Device\Variables::Index);
-        } else {
-            $this->DisableAction(\SqueezeBox\Device\Variables::Index);
-        }
+        // Die Aktion bleibt immer aktiv: Ein Schieberegler ohne Aktion zeigt in der Kachel nur den Rohwert.
+        // Werte außerhalb der Playlist lehnt GoToTrack mit einer Meldung ab.
+        $this->EnableAction(\SqueezeBox\Device\Variables::Index);
     }
 
     /**
@@ -4212,7 +4208,7 @@ class Squeezebox extends IPSModuleStrict
             \SqueezeBox\Device\Variables::Sync,
             $this->Translate('Synchronize'),
             [
-                \SqueezeBox\Presentation::Icon              => 'Speaker',
+                \SqueezeBox\Presentation::Icon              => 'volume-high',
                 \SqueezeBox\Presentation::Type              => VARIABLE_PRESENTATION_ENUMERATION,
                 \SqueezeBox\Presentation\Enum::Options      => json_encode($Options)
             ],
@@ -4229,26 +4225,8 @@ class Squeezebox extends IPSModuleStrict
      */
     private function _SetSeekable(bool $Value): void
     {
-        if ($Value != $this->isSeekable) {
-            $this->isSeekable = $Value;
-            $this->_RefreshPositionAction();
-        }
-    }
-
-    /**
-     * _RefreshPositionAction
-     * Position2 ist nur bedienbar, wenn der Titel seekable ist und eine Dauer hat (keine Streams).
-     * Position bleibt immer bedienbar, meldet bei nicht durchsuchbaren Titeln aber einen Fehler (siehe RequestAction).
-     *
-     * @return void
-     */
-    private function _RefreshPositionAction(): void
-    {
-        if ($this->isSeekable && ($this->DurationRAW > 0)) {
-            $this->EnableAction(\SqueezeBox\Device\Variables::Position2);
-        } else {
-            $this->DisableAction(\SqueezeBox\Device\Variables::Position2);
-        }
+        // Position und Position2 bleiben bedienbar; bei nicht durchsuchbaren Titeln meldet RequestAction einen Fehler.
+        $this->isSeekable = $Value;
     }
 
     /**
@@ -4304,7 +4282,7 @@ class Squeezebox extends IPSModuleStrict
             $PlaylistDataArray = $this->GetSongInfoOfCurrentPlaylist();
             if ($PlaylistDataArray === false) {
                 $this->Multi_Playlist = [];
-                trigger_error($this->Translate('Error on read playlist'), E_USER_NOTICE);
+                echo $this->Translate('Error on read playlist') . PHP_EOL;
                 $this->SetCover();
                 return;
             }
@@ -4610,8 +4588,9 @@ class Squeezebox extends IPSModuleStrict
                 $this->SetCover();
                 break;
             case 'randomplay':
+            case 'randomplayisactive': // Antwort auf die Abfrage: Modus oder leer (kein Zufallsmix aktiv)
                 if ($this->ReadPropertyBoolean(\SqueezeBox\Device\Property::EnableRandomPlay)) {
-                    switch ($LMSData->Data[0]) {
+                    switch ($LMSData->Data[0] ?? '') {
                         case 'tracks':
                             $this->SetValueInteger(\SqueezeBox\Device\Variables::Randomplay, 1);
                             break;
@@ -4852,6 +4831,7 @@ class Squeezebox extends IPSModuleStrict
     private function Send(\SqueezeBox\LMSData $LMSData): ?\SqueezeBox\LMSData
     {
         if ($this->ReadPropertyString(\SqueezeBox\Device\Property::Address) == '') {
+            echo $this->Translate('Address is not configured.') . PHP_EOL;
             return null;
         }
         try {
@@ -4862,7 +4842,7 @@ class Squeezebox extends IPSModuleStrict
                 throw new Exception($this->Translate('Instance has no active parent.'), E_USER_NOTICE);
             }
         } catch (Exception $exc) {
-            trigger_error($exc->getMessage(), E_USER_NOTICE);
+            echo $exc->getMessage() . PHP_EOL;
             return null;
         }
         $LMSData->Address = $this->ReadPropertyString(\SqueezeBox\Device\Property::Address);
@@ -4879,6 +4859,7 @@ class Squeezebox extends IPSModuleStrict
     private function SendDirect(\SqueezeBox\LMSData $LMSData): ?\SqueezeBox\LMSData
     {
         if ($this->ReadPropertyString(\SqueezeBox\Device\Property::Address) == '') {
+            echo $this->Translate('Address is not configured.') . PHP_EOL;
             return null;
         }
         try {
@@ -4890,7 +4871,7 @@ class Squeezebox extends IPSModuleStrict
             }
         } catch (Exception $exc) {
             $this->SendDebug('Receive Direct', $exc->getMessage(), 0);
-            trigger_error($exc->getMessage(), E_USER_NOTICE);
+            echo $exc->getMessage() . PHP_EOL;
             return null;
         }
         $LMSData->Address = $this->ReadPropertyString(\SqueezeBox\Device\Property::Address);

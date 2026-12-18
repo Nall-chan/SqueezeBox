@@ -1,0 +1,12 @@
+{
+    "id": "{5B0E1D5C-3F0A-4C0B-9E55-0C6A7B0E9A03}",
+    "name": "Squeezebox Test Tile",
+    "type": 3,
+    "vendor": "",
+    "aliases": [],
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "LMSTESTTILE",
+    "url": ""
+}

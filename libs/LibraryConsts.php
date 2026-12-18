@@ -22,6 +22,7 @@ namespace SqueezeBox
         public const Squeezebox = '{118189F9-DC7E-4DF4-80E1-9A4DF0882DD7}';
         public const Alarm = '{E7423083-3502-42C8-B244-2852D0BE41D4}';
         public const Battery = '{718158BB-B247-4A71-9440-9C2FF1378752}';
+        public const Playlist = '{5780562C-08A3-4AE3-A355-7FC644BC2259}';
         public const SendToSplitter = '{EDDCCB34-E194-434D-93AD-FFDF1B56EF38}';
         public const SendToChild = '{CB5950B3-593C-4126-9F0F-8655A3944419}';
         public const SendToIO = '{79827379-F36E-4ADA-8A95-5F8D1DC92FA9}';
@@ -33,6 +34,53 @@ namespace SqueezeBox
     {
         public const Type = 'PRESENTATION';
         public const Icon = 'ICON';
+    }
+
+    /**
+     * Werte der seitenweisen Abfragen (Trait LMSPages).
+     */
+    class Pages
+    {
+        /** Größte Anzahl von Einträgen je Abfrage (Rückgaben über 1 MB verwirft Symcon) */
+        public const MaxCount = 500;
+        /** Felder einer Listenantwort, die zur Antwort und nicht zu einem Eintrag gehören */
+        public const MetaFields = ['rescan', 'progressname', 'progressdone', 'progresstotal', 'sort'];
+        /** Tags der Titel-Abfragen */
+        public const SongTags = 'gladiqrRtueJINpsy';
+    }
+
+    /**
+     * Werte der eigenen Instanz-Kacheln (HTML-SDK).
+     */
+    class TileTypes
+    {
+        /** Eigene Kachel nur im Raster */
+        public const HTML = 1;
+        /** Eigene Kachel im Raster und maximiert (ab Symcon 9.1) */
+        public const HTMLFullscreen = 2;
+        /** Wert von VariableCustomAction, wenn der Nutzer die Aktion einer Variable deaktiviert hat */
+        public const ActionDisabled = 1;
+        /** Größte Breite und Höhe der Bilder in Pixel */
+        public const ImageSize = 240;
+        /** Größte Seite beim Durchsuchen */
+        public const MaxPage = 500;
+        /** Anzahl der gemerkten Pfade beim Durchsuchen (Bilder der letzten Ansichten) */
+        public const MaxPaths = 3000;
+        /** Sperre für den Puffer der Pfade */
+        public const LockPaths = 'TilePaths';
+    }
+
+    /**
+     * Aktionen der eigenen Instanz-Kacheln (requestAction der Kachel, keine Statusvariablen).
+     */
+    class TileActions
+    {
+        public const Reload = 'TileReload';
+        public const Image = 'TileImage';
+        public const Browse = 'TileBrowse';
+        public const Start = 'TileStart';
+        public const Queue = 'TileQueue';
+        public const Next = 'TileNext';
     }
 }
 
@@ -176,6 +224,8 @@ namespace SqueezeBox\Splitter
     {
         public const KeepAlive = 'KeepAlive';
         public const RefreshPlayerList = 'RefreshPlayerList';
+        public const TilePlayers = 'TilePlayers';
+        public const TilePlayersDelay = 500;
     }
 }
 
@@ -279,6 +329,19 @@ namespace SqueezeBox\Alarm
         public const Columns = 'Columns';
         public const Rows = 'Rows';
     }
+
+    /**
+     * Aktionen der Wecker-Kachel.
+     */
+    class Actions
+    {
+        /** Einen Wecker ändern: JSON [Index, Feld, Wert] */
+        public const Alarm = 'TileAlarm';
+        /** Einen Wecker anlegen */
+        public const Add = 'TileAlarmAdd';
+        /** Die Liste der Wecktöne anfordern */
+        public const Lists = 'TileAlarmLists';
+    }
 }
 
 namespace SqueezeBox\Battery
@@ -307,5 +370,34 @@ namespace SqueezeBox\Battery
     class Timer
     {
         public const RequestState = 'RequestState';
+    }
+}
+
+namespace SqueezeBox\Playlist
+{
+    class Property
+    {
+        public const Address = 'Address';
+    }
+    class Timer
+    {
+        /** Fasst mehrere Ereignisse der Playlist zu einer Abfrage zusammen */
+        public const TileChanged = 'TileChanged';
+        /** Wartezeit nach einem Ereignis in Millisekunden */
+        public const Delay = 400;
+    }
+
+    /**
+     * Aktionen der Kachel (requestAction der Kachel, keine Statusvariablen).
+     */
+    class Actions
+    {
+        public const GoTo = 'TileGoTo';
+        public const Remove = 'TileRemove';
+        public const Move = 'TileMove';
+        public const Clear = 'TileClear';
+        public const Save = 'TileSave';
+        public const Shuffle = 'TileShuffle';
+        public const Changed = 'TileChanged';
     }
 }

@@ -14,7 +14,11 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/DebugHelper.php';  // diverse Klassen
 require_once __DIR__ . '/../libs/SqueezeBoxClass.php';  // diverse Klassen
-require_once __DIR__ . '/../libs/ActionErrorHandler.php';  // Meldungen bei Bedienaktionen
+require_once __DIR__ . '/../libs/MessageHelper.php';  // Fehlermeldungen
+require_once __DIR__ . '/../libs/SqueezeBoxPages.php';  // seitenweise Abfragen
+require_once __DIR__ . '/../libs/SqueezeBoxTile.php';  // Kachel
+require_once __DIR__ . '/../libs/SqueezeBoxTileBrowser.php';  // Kachel zum Durchsuchen
+require_once __DIR__ . '/../libs/SqueezeBoxTileLibrary.php';  // Ansichten der Datenbank
 eval('declare(strict_types=1);namespace LyrionMusicServer {?>' . file_get_contents(__DIR__ . '/../libs/helper/BufferHelper.php') . '}');
 eval('declare(strict_types=1);namespace LyrionMusicServer {?>' . file_get_contents(__DIR__ . '/../libs/helper/ParentIOHelper.php') . '}');
 eval('declare(strict_types=1);namespace LyrionMusicServer {?>' . file_get_contents(__DIR__ . '/../libs/helper/SemaphoreHelper.php') . '}');
@@ -42,7 +46,12 @@ eval('declare(strict_types=1);namespace LyrionMusicServer {?>' . file_get_conten
  * @property string $WebHookSecretPlaylist
  * @property array $SelectedPlayers
  * @property resource|bool $Socket
+ * @property array $Multi_TilePaths Pfade der Bilder je Kennung
+ * @property null|int $TileCount Anzahl für die kleinste Kachel, null = unbekannt
+ * @property int $TileRevision Ändert sich, wenn die Datenbank neu zu lesen ist
+ * @property array $TilePlayers Player des LMS mit Instanz für die Kachel: id (Adresse), n (Name der Instanz), on (verbunden)
  *
+ * @method array GetBrowserTileData()
  * @method bool lock(string $ident)
  * @method void unlock(string $ident)
  * @method bool RegisterHook(string $WebHook)
@@ -60,7 +69,10 @@ eval('declare(strict_types=1);namespace LyrionMusicServer {?>' . file_get_conten
 class LyrionMusicServer extends IPSModuleStrict
 {
     use \SqueezeBox\LMSSocket,
-        \SqueezeBox\ActionErrorHandler,
+        \SqueezeBox\MessageHelper,
+        \SqueezeBox\LMSPages,
+        \SqueezeBox\TileLibrary,
+        \SqueezeBox\TileBrowser,
         \SqueezeBox\LMSHTMLTable,
         \SqueezeBox\LMSSongURL,
         \SqueezeBox\DebugHelper,
@@ -72,7 +84,21 @@ class LyrionMusicServer extends IPSModuleStrict
             \LyrionMusicServer\InstanceStatus::MessageSink as IOMessageSink; // MessageSink gibt es sowohl hier in der Klasse, als auch im Trait InstanceStatus. Hier wird für die Methode im Trait ein Alias benannt.
             \LyrionMusicServer\InstanceStatus::RegisterParent as IORegisterParent;
             \LyrionMusicServer\InstanceStatus::RequestAction as IORequestAction;
+            \SqueezeBox\TileBrowser::GetTileData as GetBrowserTileData;
         }
+
+    /** Sekunden, die auf die Antwort des LMS gewartet wird. */
+    private const ResponseTimeout = 5.0;
+
+    /** Größte Anzahl an Playern, die die Kachel anzeigt. */
+    private const MaxTilePlayers = 100;
+
+    /**
+     * Texte des Kachel-Skripts dieses Moduls.
+     *
+     * @var string[]
+     */
+    private static array $TileTexts = ['Library', 'Playlists', 'Players', 'Player', 'No Player selected', 'not connected', 'No players'];
 
     /**
      * Socket
@@ -100,6 +126,7 @@ class LyrionMusicServer extends IPSModuleStrict
         $this->RegisterPropertyString(\SqueezeBox\Splitter\Property::Rows, json_encode($Style['Rows']));
         $this->RegisterTimer(\SqueezeBox\Splitter\Timer::KeepAlive, 0, 'LMS_KeepAlive($_IPS["TARGET"]);');
         $this->RegisterTimer(\SqueezeBox\Splitter\Timer::RefreshPlayerList, 0, 'IPS_RequestAction($_IPS["TARGET"], "RefreshPlayerList", 0);');
+        $this->RegisterTimer(\SqueezeBox\Splitter\Timer::TilePlayers, 0, 'IPS_RequestAction($_IPS["TARGET"], "' . \SqueezeBox\Splitter\Timer::TilePlayers . '", 0);');
         if (IPS_GetKernelRunlevel() != KR_READY) {
             $this->RegisterMessage(0, IPS_KERNELSTARTED);
         }
@@ -110,6 +137,8 @@ class LyrionMusicServer extends IPSModuleStrict
         $this->ParentID = 0;
         $this->ScannerID = 0;
         $this->SelectedPlayers = [];
+        $this->TilePlayers = [];
+        $this->RegisterTileBrowser();
     }
 
     /**
@@ -147,10 +176,14 @@ class LyrionMusicServer extends IPSModuleStrict
         $this->Host = '';
         $this->ParentID = 0;
         $this->ScannerID = 0;
+        $this->TilePlayers = [];
+        $this->RegisterTileBrowser();
+        $this->SetTimerInterval(\SqueezeBox\Splitter\Timer::TilePlayers, 0);
         parent::ApplyChanges();
         // Buffer leeren
         $this->ReplyLMSData = [];
         $this->Buffer = '';
+        $this->RegisterTile();
         // Eigene Variablen
         $this->RegisterVariableString(\SqueezeBox\Splitter\Variables::Version, 'Version', [], 0);
         $this->RegisterVariableInteger(
@@ -302,7 +335,7 @@ class LyrionMusicServer extends IPSModuleStrict
                 \SqueezeBox\Splitter\Variables::PlayerSelect,
                 $this->Translate('select player'),
                 [
-                    \SqueezeBox\Presentation::Icon         => 'Speaker',
+                    \SqueezeBox\Presentation::Icon         => 'volume-high',
                     \SqueezeBox\Presentation::Type         => VARIABLE_PRESENTATION_ENUMERATION,
                     \SqueezeBox\Presentation\Enum::Options => json_encode([
                         [
@@ -383,7 +416,8 @@ class LyrionMusicServer extends IPSModuleStrict
         if (!IPS_InstanceExists($this->InstanceID)) {
             return;
         }
-        if (IPS_InstanceExists($SenderID)) {
+        // Vor KR_READY sind fremde Instanzen nicht lesbar (RegisterParent liest den Host des IO); KernelReady holt es nach.
+        if (IPS_InstanceExists($SenderID) && (IPS_GetKernelRunlevel() == KR_READY)) {
             $this->IOMessageSink($TimeStamp, $SenderID, $Message, $Data);
         }
 
@@ -394,6 +428,8 @@ class LyrionMusicServer extends IPSModuleStrict
             case VM_UPDATE:
                 if (($SenderID == $this->ScannerID) && ($Data[0] == 0)) {
                     $this->RefreshPlaylistBuffer();
+                    // Der Scan ist fertig: die Kacheln lesen die Datenbank neu
+                    $this->RefreshTileViews();
                 }
                 break;
             case FM_CHILDADDED:
@@ -443,7 +479,7 @@ class LyrionMusicServer extends IPSModuleStrict
      */
     public function RequestAction(string $Ident, mixed $Value): void
     {
-        $this->ExecuteWithMessages(fn (): bool => $this->ExecuteAction($Ident, $Value));
+        $this->ExecuteAction($Ident, $Value);
     }
 
     /**
@@ -456,15 +492,15 @@ class LyrionMusicServer extends IPSModuleStrict
     public function KeepAlive(): bool
     {
         $Data = new \SqueezeBox\LMSData('listen', '1');
-        $ret = @$this->Send($Data);
+        $ret = $this->Quiet(fn () => $this->Send($Data));
         if ($ret === null) {
-            trigger_error($this->Translate('Error on keepalive to LMS.'), E_USER_NOTICE);
+            echo $this->Translate('Error on keepalive to LMS.') . PHP_EOL;
             return false;
         }
         if ($ret->Data[0] == '1') {
             return true;
         }
-        trigger_error($this->Translate('Error on keepalive to LMS.'), E_USER_NOTICE);
+        echo $this->Translate('Error on keepalive to LMS.') . PHP_EOL;
         return false;
     }
 
@@ -481,7 +517,7 @@ class LyrionMusicServer extends IPSModuleStrict
     {
         $Data = json_decode($Value, true);
         if ($Data === null) {
-            trigger_error($this->Translate('Value ist not valid JSON.'), E_USER_NOTICE);
+            echo $this->Translate('Value ist not valid JSON.') . PHP_EOL;
             return false;
         }
         $LMSData = new \SqueezeBox\LMSData($Command, $Data);
@@ -515,7 +551,7 @@ class LyrionMusicServer extends IPSModuleStrict
     public function RequestState(string $Ident): bool
     {
         if ($Ident == '') {
-            trigger_error($this->Translate('Invalid Ident'), E_USER_NOTICE);
+            echo $this->Translate('Invalid Ident') . PHP_EOL;
             return false;
         }
         switch ($Ident) {
@@ -529,7 +565,7 @@ class LyrionMusicServer extends IPSModuleStrict
                 $this->RefreshPlaylistBuffer();
                 return true;
             default:
-                trigger_error($this->Translate('Invalid Ident'), E_USER_NOTICE);
+                echo $this->Translate('Invalid Ident') . PHP_EOL;
                 return false;
         }
         $LMSResponse = $this->SendDirect($LMSResponse);
@@ -631,7 +667,7 @@ class LyrionMusicServer extends IPSModuleStrict
         $LMSData->SliceData();
         $ret = (new \SqueezeBox\LMSTaggingArray($LMSData->Data))->DataArray();
         if (!isset($ret['Playerid'])) {
-            trigger_error($this->Translate('Invalid index'), E_USER_NOTICE);
+            echo $this->Translate('Invalid index') . PHP_EOL;
             return false;
         }
         $DevicesIDs = IPS_GetInstanceListByModuleID(\SqueezeBox\GUID::Squeezebox);
@@ -869,7 +905,7 @@ class LyrionMusicServer extends IPSModuleStrict
     public function GetDirectoryByIDRecursive(int $FolderID): bool|array
     {
         if ($FolderID == 0) {
-            trigger_error($this->Translate('Search root recursive is not supported'), E_USER_NOTICE);
+            echo $this->Translate('Search root recursive is not supported') . PHP_EOL;
             return false;
         } else {
             $Data = ['0', 100000, 'recursive:1', 'tags:uc', 'folder_id:' . $FolderID];
@@ -966,7 +1002,7 @@ class LyrionMusicServer extends IPSModuleStrict
             $Playlists[$Key]['Duration'] = 0;
             $LMSSongData = $this->SendDirect(new \SqueezeBox\LMSData(['playlists', 'tracks'], [0, 100000, 'playlist_id:' . $Key, 'tags:d']));
             if ($LMSSongData === null) {
-                trigger_error(sprintf($this->Translate('Error read Playlist %d .'), $Key), E_USER_NOTICE);
+                echo sprintf($this->Translate('Error read Playlist %d .'), $Key) . PHP_EOL;
                 continue;
             }
             $LMSSongData->SliceData();
@@ -1032,7 +1068,7 @@ class LyrionMusicServer extends IPSModuleStrict
                 if ((new \SqueezeBox\LMSTaggingData($LMSData->Data[0]))->Value == $PlaylistId) {
                     return true;
                 }
-                trigger_error(sprintf($this->Translate('Error rename Playlist. Name already used by Playlist %s'), (new \SqueezeBox\LMSTaggingData($LMSData->Data[0]))->Value), E_USER_NOTICE);
+                echo sprintf($this->Translate('Error rename Playlist. Name already used by Playlist %s'), (new \SqueezeBox\LMSTaggingData($LMSData->Data[0]))->Value) . PHP_EOL;
                 return false;
             }
         }
@@ -1061,7 +1097,7 @@ class LyrionMusicServer extends IPSModuleStrict
         if (strpos($LMSData->Data[0], 'playlist_id') === 0) {
             return (int) (new \SqueezeBox\LMSTaggingData($LMSData->Data[0]))->Value;
         }
-        trigger_error($this->Translate('Playlist already exists.'), E_USER_NOTICE);
+        echo $this->Translate('Playlist already exists.') . PHP_EOL;
         return false;
     }
 
@@ -1117,7 +1153,7 @@ class LyrionMusicServer extends IPSModuleStrict
 
         if (isset($LMSData->Data[2]) && (strpos($LMSData->Data[2], 'url') === 0)) {
             if ($SongURL != (new \SqueezeBox\LMSTaggingData($LMSData->Data[2]))->Value) {
-                trigger_error($this->Translate('Error on add SongURL to playlist.'), E_USER_NOTICE);
+                echo $this->Translate('Error on add SongURL to playlist.') . PHP_EOL;
                 return false;
             }
         }
@@ -1128,13 +1164,13 @@ class LyrionMusicServer extends IPSModuleStrict
 
         $LMSSongData = $this->SendDirect(new \SqueezeBox\LMSData(['playlists', 'tracks'], [0, 10000, 'playlist_id:' . $PlaylistId, 'tags:']));
         if ($LMSSongData === null) {
-            trigger_error($this->Translate('Error on move Song after adding to playlist.'), E_USER_NOTICE);
+            echo $this->Translate('Error on move Song after adding to playlist.') . PHP_EOL;
             return false;
         }
 
         $OldPosition = new \SqueezeBox\LMSTaggingData(array_pop($LMSSongData->Data));
         if ($OldPosition->Name != 'count') {
-            trigger_error($this->Translate('Error on move Song after adding to playlist.'), E_USER_NOTICE);
+            echo $this->Translate('Error on move Song after adding to playlist.') . PHP_EOL;
             return false;
         }
         // Der neue Song steht am Ende; seine Position (1 = 1.Eintrag) entspricht der Anzahl der Songs.
@@ -1159,7 +1195,7 @@ class LyrionMusicServer extends IPSModuleStrict
         }
         $LMSData->SliceData();
         if (count($LMSData->Data) > 0) {
-            trigger_error($this->Translate('Error delete song from playlist.'), E_USER_NOTICE);
+            echo $this->Translate('Error delete song from playlist.') . PHP_EOL;
             return false;
         }
         return true;
@@ -1185,7 +1221,7 @@ class LyrionMusicServer extends IPSModuleStrict
         }
         $LMSData->SliceData();
         if (count($LMSData->Data) > 0) {
-            trigger_error($this->Translate('Error on move Song in playlist.'), E_USER_NOTICE);
+            echo $this->Translate('Error on move Song in playlist.') . PHP_EOL;
             return false;
         }
         return true;
@@ -1208,7 +1244,7 @@ class LyrionMusicServer extends IPSModuleStrict
         $LMSData->SliceData();
         $SongInfo = (new \SqueezeBox\LMSTaggingArray($LMSData->Data))->DataArray();
         if (!array_key_exists($SongID, $SongInfo)) {
-            trigger_error($this->Translate('SongID not valid.'), E_USER_NOTICE);
+            echo $this->Translate('SongID not valid.') . PHP_EOL;
             return false;
         }
         $SongInfo[$SongID]['Id'] = $SongID;
@@ -1235,7 +1271,7 @@ class LyrionMusicServer extends IPSModuleStrict
         $LMSData->SliceData();
         $SongInfo = (new \SqueezeBox\LMSTaggingArray($LMSData->Data))->DataArray();
         if (count($SongInfo) == 0) {
-            trigger_error($this->Translate('SongURL not found.'), E_USER_NOTICE);
+            echo $this->Translate('SongURL not found.') . PHP_EOL;
             return false;
         }
         $SongInfo[key($SongInfo)]['Track_id'] = key($SongInfo);
@@ -1366,7 +1402,7 @@ class LyrionMusicServer extends IPSModuleStrict
     public function Search(string $Value): bool|array
     {
         if ($Value == '') {
-            trigger_error(sprintf($this->Translate('%s can not be empty.'), 'Value'), E_USER_NOTICE);
+            echo sprintf($this->Translate('%s can not be empty.'), 'Value') . PHP_EOL;
             return false;
         }
         $LMSData = $this->SendDirect(new \SqueezeBox\LMSData('search', [0, 100000, 'term:' . $Value]));
@@ -1379,6 +1415,170 @@ class LyrionMusicServer extends IPSModuleStrict
         $Result['Tracks'] = (new \SqueezeBox\LMSTaggingArray($LMSData->Data, 'track_id', 'track'))->DataArray();
         $Result['Albums'] = (new \SqueezeBox\LMSTaggingArray($LMSData->Data, 'album_id', 'album'))->DataArray();
         return $Result;
+    }
+
+    /**
+     * GetArtistsPage
+     * IPS-Instanz-Funktion 'LMS_GetArtistsPage'.
+     * Liefert einen Ausschnitt der Interpreten.
+     *
+     * @param string $Search Suchbegriff, leer = alle.
+     * @param int $Start Index des ersten Eintrags (ab 0).
+     * @param int $Count Anzahl der Einträge (1 bis 500).
+     * @return bool|array Array mit Start, Total und Items (Id, Artist), false im Fehlerfall.
+     */
+    public function GetArtistsPage(string $Search, int $Start, int $Count): bool|array
+    {
+        return $this->LoadArtistsPage([], $Search, $Start, $Count) ?? false;
+    }
+
+    /**
+     * GetGenresPage
+     * IPS-Instanz-Funktion 'LMS_GetGenresPage'.
+     * Liefert einen Ausschnitt der Genres.
+     *
+     * @param string $Search Suchbegriff, leer = alle.
+     * @param int $Start Index des ersten Eintrags (ab 0).
+     * @param int $Count Anzahl der Einträge (1 bis 500).
+     * @return bool|array Array mit Start, Total und Items (Id, Genre), false im Fehlerfall.
+     */
+    public function GetGenresPage(string $Search, int $Start, int $Count): bool|array
+    {
+        return $this->LoadGenresPage($Search, $Start, $Count) ?? false;
+    }
+
+    /**
+     * GetAlbumsPage
+     * IPS-Instanz-Funktion 'LMS_GetAlbumsPage'.
+     * Liefert einen Ausschnitt der Alben, optional nur die eines Interpreten.
+     *
+     * @param int $ArtistId ArtistID aus LMS_GetArtists, 0 = alle Interpreten.
+     * @param string $Search Suchbegriff, leer = alle.
+     * @param int $Start Index des ersten Eintrags (ab 0).
+     * @param int $Count Anzahl der Einträge (1 bis 500).
+     * @return bool|array Array mit Start, Total und Items (Id, Album, Year, Artist, Artist_id, Artwork_track_id), false im Fehlerfall.
+     */
+    public function GetAlbumsPage(int $ArtistId, string $Search, int $Start, int $Count): bool|array
+    {
+        return $this->LoadAlbumsPage(($ArtistId > 0) ? ['artist_id:' . $ArtistId] : [], $Search, $Start, $Count) ?? false;
+    }
+
+    /**
+     * GetSongsPage
+     * IPS-Instanz-Funktion 'LMS_GetSongsPage'.
+     * Liefert einen Ausschnitt der Titel. Die Filter Genre, Interpret und Album lassen sich kombinieren.
+     * Mit AlbumID sind die Titel nach Titelnummer sortiert, sonst nach Name.
+     *
+     * @param int $GenreId GenreID aus LMS_GetGenres, 0 = alle.
+     * @param int $ArtistId ArtistID aus LMS_GetArtists, 0 = alle.
+     * @param int $AlbumId AlbumID aus LMS_GetAlbums, 0 = alle.
+     * @param string $Search Suchbegriff, leer = alle.
+     * @param int $Start Index des ersten Eintrags (ab 0).
+     * @param int $Count Anzahl der Einträge (1 bis 500).
+     * @return bool|array Array mit Start, Total und Items (Songinfos), false im Fehlerfall.
+     */
+    public function GetSongsPage(int $GenreId, int $ArtistId, int $AlbumId, string $Search, int $Start, int $Count): bool|array
+    {
+        $Filter = [];
+        foreach (['genre_id' => $GenreId, 'artist_id' => $ArtistId, 'album_id' => $AlbumId] as $Name => $Id) {
+            if ($Id > 0) {
+                $Filter[] = $Name . ':' . $Id;
+            }
+        }
+        return $this->LoadSongsPage($Filter, $Search, $Start, $Count) ?? false;
+    }
+
+    /**
+     * GetPlaylistsPage
+     * IPS-Instanz-Funktion 'LMS_GetPlaylistsPage'.
+     * Liefert einen Ausschnitt der Server-Playlisten. Anders als LMS_GetPlaylists ohne Anzahl und Dauer der Titel.
+     *
+     * @param string $Search Suchbegriff, leer = alle.
+     * @param int $Start Index des ersten Eintrags (ab 0).
+     * @param int $Count Anzahl der Einträge (1 bis 500).
+     * @return bool|array Array mit Start, Total und Items (Id, Playlist, Url), false im Fehlerfall.
+     */
+    public function GetPlaylistsPage(string $Search, int $Start, int $Count): bool|array
+    {
+        return $this->LoadPlaylistsPage($Search, $Start, $Count) ?? false;
+    }
+
+    /**
+     * GetPlaylistPage
+     * IPS-Instanz-Funktion 'LMS_GetPlaylistPage'.
+     * Liefert einen Ausschnitt der Titel einer Server-Playlist.
+     *
+     * @param int $PlaylistId PlaylistID aus LMS_GetPlaylists.
+     * @param int $Start Index des ersten Eintrags (ab 0).
+     * @param int $Count Anzahl der Einträge (1 bis 500).
+     * @return bool|array Array mit Start, Total und Items (Songinfos mit Index = Position in der Playlist ab 0), false im Fehlerfall.
+     */
+    public function GetPlaylistPage(int $PlaylistId, int $Start, int $Count): bool|array
+    {
+        return $this->LoadPlaylistPage($PlaylistId, $Start, $Count) ?? false;
+    }
+
+    /**
+     * GetDirectoryPage
+     * IPS-Instanz-Funktion 'LMS_GetDirectoryPage'.
+     * Liefert einen Ausschnitt eines Verzeichnisses.
+     *
+     * @param int $FolderID ID des Verzeichnisses, 0 = oberste Ebene.
+     * @param int $Start Index des ersten Eintrags (ab 0).
+     * @param int $Count Anzahl der Einträge (1 bis 500).
+     * @return bool|array Array mit Start, Total und Items (Id, Filename, Type, Coverid, Url), false im Fehlerfall.
+     */
+    public function GetDirectoryPage(int $FolderID, int $Start, int $Count): bool|array
+    {
+        return $this->LoadDirectoryPage($FolderID, $Start, $Count) ?? false;
+    }
+
+    /**
+     * SearchPage
+     * IPS-Instanz-Funktion 'LMS_SearchPage'.
+     * Sucht in der Datenbank des LMS und liefert je Kategorie einen Ausschnitt der Treffer.
+     * Start und Count gelten für jede Kategorie einzeln.
+     *
+     * @param string $Value Suchbegriff.
+     * @param int $Start Index des ersten Eintrags je Kategorie (ab 0).
+     * @param int $Count Anzahl der Einträge je Kategorie (1 bis 500).
+     * @return bool|array Array mit Start, Total (alle Treffer), Contributors, Albums und Tracks (je Total und Items), false im Fehlerfall.
+     */
+    public function SearchPage(string $Value, int $Start, int $Count): bool|array
+    {
+        return $this->LoadSearchPage($Value, $Start, $Count) ?? false;
+    }
+
+    /**
+     * GetFavoritesPage
+     * IPS-Instanz-Funktion 'LMS_GetFavoritesPage'.
+     * Liefert einen Ausschnitt der Favoriten einer Ebene.
+     *
+     * @param string $FavoriteID ID des Ordners, '' für die oberste Ebene.
+     * @param int $Start Index des ersten Eintrags (ab 0).
+     * @param int $Count Anzahl der Einträge (1 bis 500).
+     * @return bool|array Array mit Start, Total und Items (Id, Name, Type, Image, Url, Isaudio, Hasitems), false im Fehlerfall.
+     */
+    public function GetFavoritesPage(string $FavoriteID, int $Start, int $Count): bool|array
+    {
+        return $this->LoadMenuPage('favorites', $FavoriteID, '', $Start, $Count) ?? false;
+    }
+
+    /**
+     * GetRadioOrAppDataPage
+     * IPS-Instanz-Funktion 'LMS_GetRadioOrAppDataPage'.
+     * Liefert einen Ausschnitt der Einträge eines Radios oder einer App.
+     *
+     * @param string $Cmd Kommando des Radios bzw. der App aus LMS_GetRadios oder LMS_GetApps.
+     * @param string $FolderID ID des Ordners, '' für die oberste Ebene.
+     * @param string $Search Suchbegriff, leer = ohne Suche.
+     * @param int $Start Index des ersten Eintrags (ab 0).
+     * @param int $Count Anzahl der Einträge (1 bis 500).
+     * @return bool|array Array mit Start, Total und Items (Id, Name, Type, Image, Url, Isaudio, Hasitems), false im Fehlerfall.
+     */
+    public function GetRadioOrAppDataPage(string $Cmd, string $FolderID, string $Search, int $Start, int $Count): bool|array
+    {
+        return $this->LoadMenuPage($Cmd, $FolderID, $Search, $Start, $Count) ?? false;
     }
 
     /**
@@ -1449,7 +1649,7 @@ class LyrionMusicServer extends IPSModuleStrict
             return false;
         }
         $LMSData->SliceData();
-        return $LMSData->Data[0] == 'count:1';
+        return $this->CheckResponse($LMSData->Data[0] == 'count:1');
     }
 
     /**
@@ -1477,7 +1677,7 @@ class LyrionMusicServer extends IPSModuleStrict
 
         $LMSData->SliceData();
 
-        return $LMSData->Data[0] == 'count:1';
+        return $this->CheckResponse($LMSData->Data[0] == 'count:1');
     }
 
     /**
@@ -1496,7 +1696,7 @@ class LyrionMusicServer extends IPSModuleStrict
         }
         $LMSData->SliceData();
 
-        return count($LMSData->Data) == 0;
+        return $this->CheckResponse(count($LMSData->Data) == 0);
     }
 
     /**
@@ -1516,7 +1716,7 @@ class LyrionMusicServer extends IPSModuleStrict
         }
         $LMSData->SliceData();
 
-        return count($LMSData->Data) == 0;
+        return $this->CheckResponse(count($LMSData->Data) == 0);
     }
 
     /**
@@ -1542,7 +1742,7 @@ class LyrionMusicServer extends IPSModuleStrict
         }
         $LMSData->SliceData();
 
-        return count($LMSData->Data) == 0;
+        return $this->CheckResponse(count($LMSData->Data) == 0);
     }
 
     /**
@@ -1715,7 +1915,7 @@ class LyrionMusicServer extends IPSModuleStrict
             } catch (Exception $exc) {
                 // Dieses und alle folgenden Pakete in ihrer Reihenfolge vor den Rest des Streams zurücklegen.
                 $this->Buffer = implode(chr(0x0d), array_slice($packet, $Index)) . chr(0x0d) . $this->Buffer;
-                trigger_error($exc->getMessage(), E_USER_NOTICE);
+                echo $exc->getMessage() . PHP_EOL;
                 break;
             }
 
@@ -1812,11 +2012,16 @@ class LyrionMusicServer extends IPSModuleStrict
                     $this->DecodeLMSResponse($ret);
                 }
                 $this->SetTimerInterval(\SqueezeBox\Splitter\Timer::KeepAlive, 3600 * 1000);
+                $this->UpdateTilePlayers();
+                // Die Verbindung steht (wieder): die Kacheln lesen ihre Ansichten neu
+                $this->RefreshTileViews();
                 return;
             }
         }
         $this->SetTimerInterval(\SqueezeBox\Splitter\Timer::KeepAlive, 0);
+        $this->SetTimerInterval(\SqueezeBox\Splitter\Timer::TilePlayers, 0);
         $this->ReloadForm();
+        $this->PushTile();
     }
 
     /**
@@ -1826,7 +2031,7 @@ class LyrionMusicServer extends IPSModuleStrict
      */
     protected function ProcessHookData(): void
     {
-        $this->ExecuteWithMessages(fn () => $this->HandleHookData());
+        $this->HandleHookData();
     }
 
     /**
@@ -1850,7 +2055,7 @@ class LyrionMusicServer extends IPSModuleStrict
             }
         }
         if (count($Addresses) == 0) {
-            trigger_error($this->Translate('No Player selected'), E_USER_NOTICE);
+            echo $this->Translate('No Player selected') . PHP_EOL;
             return false;
         }
         switch ($Type) {
@@ -1861,9 +2066,38 @@ class LyrionMusicServer extends IPSModuleStrict
                 $LoadData = new \SqueezeBox\LMSData(['favorites', 'playlist'], ['load', 'item_id:' . (($PlaylistId === '') ? '.' : (string) $PlaylistId)]);
                 break;
             default:
-                trigger_error($this->Translate('Bad Request'), E_USER_NOTICE);
+                echo $this->Translate('Bad Request') . PHP_EOL;
                 return false;
         }
+        $MasterAddress = $this->SyncPlayers($Addresses);
+        if ($MasterAddress === '') {
+            // Kein ausgewählter Player war erreichbar; der Fehler wurde bereits gemeldet.
+            return false;
+        }
+        $LMSData = $this->SendToPlayer($MasterAddress, $LoadData);
+        if ($LMSData === null) {
+            return false;
+        }
+        if ($Type == 'Playlist') {
+            $LMSData->SliceData();
+            if (!array_key_exists('Count', (new \SqueezeBox\LMSTaggingArray($LMSData->Data))->DataArray())) {
+                echo sprintf($this->Translate('%s not found.'), 'PlaylistID') . PHP_EOL;
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * SyncPlayers
+     * Synchronisiert genau die genannten Player: Der erste erreichbare wird Master, die übrigen folgen ihm.
+     * Player, die bisher mit einem der genannten synchronisiert waren, aber nicht genannt sind, werden gelöst.
+     *
+     * @param  string[] $Addresses Adressen der Player in Kleinschreibung.
+     * @return string Adresse des Masters, leer wenn kein Player erreichbar war (der Fehler wurde gemeldet).
+     */
+    protected function SyncPlayers(array $Addresses): string
+    {
         $MasterAddress = '';
         foreach ($Addresses as $Address) {
             $OldActiveSync = $this->GetSyncOfPlayer($Address);
@@ -1886,22 +2120,134 @@ class LyrionMusicServer extends IPSModuleStrict
                 $this->SendToPlayer($MasterAddress, new \SqueezeBox\LMSData('sync', $Address));
             }
         }
-        if ($MasterAddress === '') {
-            // Kein ausgewählter Player war erreichbar; der Fehler wurde bereits gemeldet.
+        return $MasterAddress;
+    }
+
+    /**
+     * Daten für die Kachel: zusätzlich zum Browser die Player des LMS.
+     *
+     * @return array
+     */
+    protected function GetTileData(): array
+    {
+        return $this->GetBrowserTileData() + ['players' => $this->TilePlayers ?: []];
+    }
+
+    /**
+     * @return string[] Texte, die die Kachel übersetzt.
+     */
+    protected function GetTileTextKeys(): array
+    {
+        return array_merge(self::$TileBrowserTexts, $this->GetLibraryTileTextKeys(), self::$TileTexts);
+    }
+
+    /**
+     * @return bool Der LMS ist verbunden.
+     */
+    protected function IsTileOnline(): bool
+    {
+        return $this->GetStatus() == IS_ACTIVE;
+    }
+
+    /**
+     * @return ?int Anzahl der verbundenen Player.
+     */
+    protected function GetTileTotal(): ?int
+    {
+        if (!$this->IsTileOnline()) {
+            return null;
+        }
+        return count(array_filter($this->TilePlayers ?: [], static fn (array $Player): bool => $Player['on']));
+    }
+
+    /**
+     * Liefert eine Seite einer Ansicht der Datenbank, der Favoriten, Radios oder Apps.
+     *
+     * @param string $View Die Ansicht.
+     * @param string $Id Der geöffnete Eintrag.
+     * @param string $Query Suchtext.
+     * @param int $Start Erster Eintrag.
+     * @param int $Count Anzahl der Einträge.
+     * @return null|array|false Array mit 'total' und 'items', false bei unbekannter Ansicht, null bei einem bereits gemeldeten Fehler.
+     */
+    protected function GetTilePage(string $View, string $Id, string $Query, int $Start, int $Count): null|array|false
+    {
+        return $this->GetLibraryTilePage($View, $Id, $Query, $Start, $Count, '');
+    }
+
+    /**
+     * Spielt einen Eintrag auf den in der Kachel gewählten Playern ab (ersetzt die Playlist), hängt ihn an oder fügt
+     * ihn als Nächstes ein. Mehrere Player werden vorher synchronisiert, der erste wird Master.
+     *
+     * @param string $Mode Start, Queue oder Next.
+     * @param array $Request Angabe der Kachel: [Art, Kennung, [Adressen der Player]].
+     * @return null|bool true bei Erfolg, false bei unzulässiger Angabe, null bei einem bereits gemeldeten Fehler.
+     */
+    protected function ExecuteTileItem(string $Mode, array $Request): ?bool
+    {
+        $Command = $this->GetLibraryTileCommand($Mode, $Request);
+        $Selected = $Request[2] ?? null;
+        if (($Command === null) || !is_array($Selected) || !array_is_list($Selected) || (count($Request) != 3)) {
             return false;
         }
-        $LMSData = $this->SendToPlayer($MasterAddress, $LoadData);
-        if ($LMSData === null) {
-            return false;
-        }
-        if ($Type == 'Playlist') {
-            $LMSData->SliceData();
-            if (!array_key_exists('Count', (new \SqueezeBox\LMSTaggingArray($LMSData->Data))->DataArray())) {
-                trigger_error(sprintf($this->Translate('%s not found.'), 'PlaylistID'), E_USER_NOTICE);
+        // Nur Player, die der LMS kennt und die eine Instanz haben; die Reihenfolge der Kachel bestimmt den Master
+        $Known = array_column($this->TilePlayers ?: [], 'id');
+        $Addresses = [];
+        foreach ($Selected as $Address) {
+            if (!is_string($Address) || !in_array($Address, $Known, true)) {
                 return false;
             }
+            if (!in_array($Address, $Addresses, true)) {
+                $Addresses[] = $Address;
+            }
         }
-        return true;
+        if (count($Addresses) == 0) {
+            echo $this->Translate('No Player selected') . PHP_EOL;
+            return null;
+        }
+        $MasterAddress = $this->SyncPlayers($Addresses);
+        if ($MasterAddress === '') {
+            // Kein ausgewählter Player war erreichbar; der Fehler wurde bereits gemeldet.
+            return null;
+        }
+        return ($this->SendToPlayer($MasterAddress, $Command) === null) ? null : true;
+    }
+
+    /**
+     * @param string $Path Pfad des Bildes beim LMS.
+     * @param int $Size Größte Breite und Höhe in Pixel.
+     * @return string|false Die Rohdaten, false wenn es kein Bild gibt.
+     */
+    protected function GetTileImageRaw(string $Path, int $Size): string|false
+    {
+        return $this->GetLibraryTileImage($Path, $Size);
+    }
+
+    /**
+     * @return ?array Url, User und Password der Weboberfläche des LMS, NULL ohne Verbindung.
+     */
+    protected function GetTileWebAccess(): ?array
+    {
+        if ($this->Host === '') {
+            return null;
+        }
+        return [
+            'Url'      => 'http://' . $this->Host . ':' . $this->ReadPropertyInteger(\SqueezeBox\Splitter\Property::Webport),
+            'User'     => $this->ReadPropertyString(\SqueezeBox\Splitter\Property::Username),
+            'Password' => $this->ReadPropertyString(\SqueezeBox\Splitter\Property::Password)
+        ];
+    }
+
+    /**
+     * SendPageRequest
+     * Verbindung für die seitenweisen Abfragen (Trait LMSPages).
+     *
+     * @param \SqueezeBox\LMSData $LMSData Die Abfrage.
+     * @return ?\SqueezeBox\LMSData Die Antwort, NULL im Fehlerfall.
+     */
+    protected function SendPageRequest(\SqueezeBox\LMSData $LMSData): ?\SqueezeBox\LMSData
+    {
+        return $this->SendDirect($LMSData);
     }
 
     /**
@@ -1931,7 +2277,23 @@ class LyrionMusicServer extends IPSModuleStrict
         if ($this->IORequestAction($Ident, $Value)) {
             return true;
         }
+        if ($Ident == \SqueezeBox\TileActions::Reload) {
+            // Die Kachel fordert ihre Daten an: auch die Liste der Player neu lesen
+            $this->SetTimerInterval(\SqueezeBox\Splitter\Timer::TilePlayers, 0);
+            if ($this->IsTileOnline()) {
+                $this->Quiet(fn () => $this->UpdateTilePlayers(false));
+            }
+        }
+        if ($this->ProcessTileAction($Ident, $Value)) {
+            return true;
+        }
         switch ($Ident) {
+            case \SqueezeBox\Splitter\Timer::TilePlayers:
+                $this->SetTimerInterval(\SqueezeBox\Splitter\Timer::TilePlayers, 0);
+                if ($this->IsTileOnline()) {
+                    $this->UpdateTilePlayers();
+                }
+                break;
             case \SqueezeBox\Splitter\Variables::PlayerSelect:
                 switch ($Value) {
                     case 0: //keiner
@@ -1970,11 +2332,11 @@ class LyrionMusicServer extends IPSModuleStrict
                         $ret = $this->WipeCache();
                         break;
                     default:
-                        trigger_error($this->Translate('Value invalid.'), E_USER_NOTICE);
+                        echo $this->Translate('Value invalid.') . PHP_EOL;
                         return false;
                 }
                 if (!$ret) {
-                    trigger_error($this->Translate('Error on send scanner-command'), E_USER_NOTICE);
+                    echo $this->Translate('Error on send scanner-command') . PHP_EOL;
                     return false;
                 }
                 if ($this->GetValue(\SqueezeBox\Splitter\Variables::RescanState) != $Value) {
@@ -1992,7 +2354,7 @@ class LyrionMusicServer extends IPSModuleStrict
                 $this->UpdateFormField('HTMLExpansionPanel', 'expanded', (bool) $Value);
                 return true;
             default:
-                trigger_error($this->Translate('Invalid Ident'), E_USER_NOTICE);
+                echo $this->Translate('Invalid Ident') . PHP_EOL;
                 return false;
         }
         return true;
@@ -2020,6 +2382,73 @@ class LyrionMusicServer extends IPSModuleStrict
         if ($this->LoadPlaylistforPlayers($_GET['Type'], $_GET['ID'])) {
             echo 'OK';
         }
+    }
+
+    /**
+     * UpdateTilePlayers
+     * Liest die Player des LMS für die Kachel. Die Kachel zeigt alle Player des LMS, auch ohne eigene Instanz.
+     *
+     * @param  bool $Push Die Kacheln bei einer Änderung benachrichtigen.
+     * @return bool false im Fehlerfall (der Fehler wurde gemeldet).
+     */
+    private function UpdateTilePlayers(bool $Push = true): bool
+    {
+        $Page = $this->RequestPage('players', 0, self::MaxTilePlayers, []);
+        if ($Page === null) {
+            return false;
+        }
+        $Players = [];
+        $Last = -1;
+        foreach ($Page['Lines'] as $Line) {
+            $Part = explode(':', (string) $Line, 2);
+            if (count($Part) != 2) {
+                continue;
+            }
+            if ($Part[0] == 'playerindex') {
+                // Mit playerindex beginnt der nächste Player
+                $Players[++$Last] = ['id' => '', 'n' => '', 'on' => false];
+                continue;
+            }
+            if ($Last < 0) {
+                continue;
+            }
+            switch ($Part[0]) {
+                case 'playerid':
+                    $Players[$Last]['id'] = strtolower($Part[1]);
+                    break;
+                case 'name':
+                    $Players[$Last]['n'] = $Part[1];
+                    break;
+                case 'connected':
+                    $Players[$Last]['on'] = ($Part[1] == '1');
+                    break;
+            }
+        }
+        // Wie bei der Auswahl der Player und beim Synchronisieren: nur Player mit Instanz, mit dem Namen der Instanz
+        $Names = [];
+        if (IPS_GetKernelRunlevel() == KR_READY) {
+            foreach ($this->GetAllPlayers() as $DeviceID) {
+                // Während ein Modul neu geladen wird, kann IPS_GetProperty fehlschlagen.
+                $Address = strtolower((string) @IPS_GetProperty($DeviceID, \SqueezeBox\Device\Property::Address));
+                if (($Address !== '') && !isset($Names[$Address])) {
+                    $Names[$Address] = IPS_GetName($DeviceID);
+                }
+            }
+        }
+        $Players = array_values(array_filter($Players, static fn (array $Entry): bool => isset($Names[$Entry['id']])));
+        foreach ($Players as &$Player) {
+            $Player['n'] = $Names[$Player['id']];
+        }
+        unset($Player);
+        if ($Players === $this->TilePlayers) {
+            return true;
+        }
+        $this->TilePlayers = $Players;
+        $this->TileCount = $this->GetTileTotal();
+        if ($Push) {
+            $this->PushTile();
+        }
+        return true;
     }
 
     /**
@@ -2179,7 +2608,7 @@ class LyrionMusicServer extends IPSModuleStrict
             \SqueezeBox\Splitter\Variables::PlayerSelect,
             $this->Translate('select player'),
             [
-                \SqueezeBox\Presentation::Icon              => 'Speaker',
+                \SqueezeBox\Presentation::Icon              => 'volume-high',
                 \SqueezeBox\Presentation::Type              => VARIABLE_PRESENTATION_ENUMERATION,
                 \SqueezeBox\Presentation\Enum::Options      => json_encode($Options)
             ],
@@ -2229,7 +2658,7 @@ class LyrionMusicServer extends IPSModuleStrict
             $Playlist['Duration'] = 0;
             $LMSSongData = $this->SendDirect(new \SqueezeBox\LMSData(['playlists', 'tracks'], [0, 100000, 'playlist_id:' . $Key, 'tags:d'], true));
             if ($LMSSongData === null) {
-                trigger_error(sprintf($this->Translate('Error read Playlist %d .'), $Key), E_USER_NOTICE);
+                echo sprintf($this->Translate('Error read Playlist %d .'), $Key) . PHP_EOL;
                 continue;
             }
             $LMSSongData->SliceData();
@@ -2328,6 +2757,8 @@ class LyrionMusicServer extends IPSModuleStrict
                 break;
             case 'client':
                 $this->RequestState(\SqueezeBox\Splitter\Variables::Players);
+                // Die Liste der Player für die Kachel entkoppelt neu lesen (eigene Verbindung zum LMS)
+                $this->SetTimerInterval(\SqueezeBox\Splitter\Timer::TilePlayers, \SqueezeBox\Splitter\Timer::TilePlayersDelay);
                 return true;
             case 'version':
                 $this->SetValueString(\SqueezeBox\Splitter\Variables::Version, $LMSData->Data[0]);
@@ -2350,6 +2781,7 @@ class LyrionMusicServer extends IPSModuleStrict
                             $this->SetValueInteger(\SqueezeBox\Splitter\Variables::RescanState, 0);   // fertig
                         } else {
                             $this->RefreshPlaylistBuffer();
+                            $this->RefreshTileViews();
                         }
                         return true;
                     } elseif ($LMSData->Data[0] == 'playlists') {
@@ -2388,7 +2820,7 @@ class LyrionMusicServer extends IPSModuleStrict
                             $Playlists[$PlaylistData['Playlist_id']]['Id'] = $PlaylistData['Playlist_id'];
                             $LMSSongData = $this->SendDirect(new \SqueezeBox\LMSData('songinfo', ['0', '100', 'track_id:' . $PlaylistData['Playlist_id'], 'tags:u']));
                             if ($LMSSongData === null) {
-                                trigger_error(sprintf($this->Translate('Error read Playlist %d .'), $PlaylistData['Playlist_id']), E_USER_NOTICE);
+                                echo sprintf($this->Translate('Error read Playlist %d .'), $PlaylistData['Playlist_id']) . PHP_EOL;
                                 $Playlists[$PlaylistData['Playlist_id']]['Url'] = '';
                             } else {
                                 $LMSSongData->SliceData();
@@ -2403,7 +2835,7 @@ class LyrionMusicServer extends IPSModuleStrict
                         case 'edit':
                             $LMSSongData = $this->SendDirect(new \SqueezeBox\LMSData(['playlists', 'tracks'], [0, 100000, 'playlist_id:' . $PlaylistData['Playlist_id'], 'tags:d']));
                             if ($LMSSongData === null) {
-                                trigger_error(sprintf($this->Translate('Error read Playlist %d .'), $PlaylistData['Playlist_id']), E_USER_NOTICE);
+                                echo sprintf($this->Translate('Error read Playlist %d .'), $PlaylistData['Playlist_id']) . PHP_EOL;
                                 $Playlists[$PlaylistData['Playlist_id']]['Tracks'] = 0;
                                 $Playlists[$PlaylistData['Playlist_id']]['Duration'] = 0;
                             } else {
@@ -2503,7 +2935,7 @@ class LyrionMusicServer extends IPSModuleStrict
                 throw new Exception($this->Translate($Closed ? 'Login to LMS failed. Check username and password.' : 'No answer from LMS'), E_USER_NOTICE);
             }
         } catch (Exception $ex) {
-            trigger_error($ex->getMessage(), E_USER_NOTICE);
+            echo $ex->getMessage() . PHP_EOL;
             return false;
         }
         return true;
@@ -2542,7 +2974,7 @@ class LyrionMusicServer extends IPSModuleStrict
                 return null;
             }
         } catch (Exception $exc) {
-            trigger_error($exc->getMessage(), E_USER_NOTICE);
+            echo $exc->getMessage() . PHP_EOL;
         }
         return null;
     }
@@ -2556,7 +2988,9 @@ class LyrionMusicServer extends IPSModuleStrict
      */
     private function WaitForResponse(string $QueueKey): bool|array
     {
-        for ($i = 0; $i < 1000; $i++) {
+        // Nach Zeit begrenzen, nicht nach Durchläufen: usleep dauert unter Windows deutlich länger als angegeben.
+        $End = microtime(true) + self::ResponseTimeout;
+        do {
             $Buffer = $this->ReplyLMSData;
             if (!array_key_exists($QueueKey, $Buffer)) {
                 return false;
@@ -2566,7 +3000,7 @@ class LyrionMusicServer extends IPSModuleStrict
                 return $Buffer[$QueueKey]['Data'];
             }
             usleep(5000);
-        }
+        } while (microtime(true) < $End);
         $this->SendQueueRemove($QueueKey);
         return false;
     }
@@ -2648,11 +3082,11 @@ class LyrionMusicServer extends IPSModuleStrict
                 throw new Exception($this->Translate('Instance has no active parent.'), E_USER_NOTICE);
             }
             if ($this->Host === '') {
-                return null;
+                throw new Exception($this->Translate('Instance has no active parent.'), E_USER_NOTICE);
             }
         } catch (Exception $ex) {
             $this->SendDebug('Response Direct', $ex->getMessage(), 0);
-            trigger_error($ex->getMessage(), E_USER_NOTICE);
+            echo $ex->getMessage() . PHP_EOL;
             return null;
         }
         $Port = $this->ReadPropertyInteger(\SqueezeBox\Splitter\Property::Port);

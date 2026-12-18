@@ -33,6 +33,7 @@ von den in einer SqueezeBox eingerichteten Weckern in IPS.
 
 - Auslesen und darstellen der Wecker einer Squeezebox.
 - Steuern der Wecker über das WebFront und PHP-Befehlen.
+- Eigene Kachel für die Kachel-Visualisierung: Wecker anlegen, ändern und löschen, Einstellungen, Schlummern und Stoppen.
 
 ## 2. Voraussetzungen
 
@@ -116,7 +117,35 @@ Die Instanz kann direkt oder über einen Link in der Visualisierung dargestellt 
 
 ### Kachel Visualisierung
 
-![Kachel Liste](imgs/tile_list.png)  
+Die Instanz hat eine eigene Kachel. Ihr Inhalt richtet sich nach der Größe der Kachel:  
+
+- Kleine Kacheln zeigen die nächste Weckzeit.  
+- Etwas größere zeigen die Wecker mit Weckzeit, Wochentagen und einem Schalter zum Ein- und Ausschalten.  
+- Ab drei Zeilen Höhe und maximiert stehen links die Einstellungen und rechts die Wecker, in schmalen Kacheln untereinander.  
+
+Die maximierte Darstellung der Kachel gibt es ab Symcon 9.1, davor erscheint sie nur im Raster.  
+
+![Kachel Wecker 1 × 1](imgs/tile_instance_1x1.png)  
+![Kachel Wecker 3 × 2](imgs/tile_instance_3x2.png)  
+![Kachel Wecker 7 × 4](imgs/tile_instance_7x4.png)  
+![Kachel Wecker maximiert](imgs/tile_instance_max.png)  
+
+**Wecker**  
+
+- `Wecker hinzufügen` legt einen neuen Wecker an (07:00 Uhr, alle Wochentage). Es sind höchstens 10 Wecker möglich.  
+- Ein Klick auf einen Wecker klappt ihn auf: Zeit, Tage, Lautstärke, Wiederholen, Zufall und Weckton lassen sich dort ändern.  
+- `Löschen` entfernt den Wecker nach einer Rückfrage.  
+- Klingelt ein Wecker, erscheinen an ihm die Schaltflächen `Schlummern` und `Stopp`.  
+
+**Einstellungen**  
+
+- `Alle Wecker aktiv`, `Weckerlautstärke`, `Weckerwiedergabe einblenden`, `Automatisch beenden` und `Schlummerzeit` entsprechen den gleichnamigen Statusvariablen.  
+
+Ist der Player nicht verbunden, zeigt die Kachel `Player nicht verbunden` und lässt keine Änderungen zu.  
+
+Über das Symbol oben rechts in der maximierten Kachel lässt sich weiterhin die Liste der Statusvariablen anzeigen:  
+
+![Kachel Liste](imgs/tile_list.png)    
 
 Die HTML-Box `Wecker X Wiedergabeliste wählen` erscheint in der Liste als Symbol zum Öffnen, als eigene Kachel sieht sie so aus:  
 ![Kachel Wiedergabeliste](imgs/tile_html.png)  
@@ -303,7 +332,7 @@ Wenn so eine Instanz als Ziel einer Aktion ausgewählt wurde, stehen folgende Ak
 
 ### 2. Spenden
 
-Die Library ist für die nicht kommerzielle Nutzung kostenlos, Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
+Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
 
 PayPal:  
 [![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](https://paypal.me/Nall4chan)  

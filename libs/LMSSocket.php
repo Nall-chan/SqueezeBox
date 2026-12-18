@@ -49,7 +49,7 @@ trait LMSSocket
             $this->SendDebug('Send Direct', $LMSData, 0);
             if (!$this->Socket) {
                 if ($Host === '') {
-                    return null;
+                    throw new \Exception($this->Translate('Instance has no active parent.'), E_USER_NOTICE);
                 }
                 $Login = new \SqueezeBox\LMSData('login', [$Username, $Password]);
                 $LoginData = $Login->ToRawStringForLMS();
@@ -84,7 +84,7 @@ trait LMSSocket
             return $LMSData;
         } catch (\Exception $exc) {
             $this->SendDebug('Receive Direct', $exc->getMessage(), 0);
-            trigger_error($exc->getMessage(), E_USER_NOTICE);
+            echo $exc->getMessage() . PHP_EOL;
         }
         return null;
     }
@@ -130,6 +130,7 @@ trait LMSSocket
     {
         $Connection = $this->GetLMSConnectionData();
         if ($Connection === null) {
+            echo $this->Translate('Instance has no active parent.') . PHP_EOL;
             return null;
         }
         return $this->SendDirectToLMS($Connection['Host'], $Connection['Port'], $Connection['User'], $Connection['Password'], $LMSData);
@@ -160,7 +161,7 @@ trait LMSSocket
             $this->SendDebug('Response', $LMSData, 0);
             return $LMSData;
         } catch (\Exception $exc) {
-            trigger_error($exc->getMessage(), E_USER_NOTICE);
+            echo $exc->getMessage() . PHP_EOL;
             return null;
         }
     }

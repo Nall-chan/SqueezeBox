@@ -64,7 +64,7 @@ IPS_SetProperty(12345, 'Interval', 60);
 IPS_ApplyChanges(12345);
 ```
 
-Ist die Squeezebox nicht erreichbar oder schlägt die Anmeldung fehl, wechselt die Instanz in den Status `201` (Verbindung zum Gerät fehlgeschlagen). Die Statusvariablen behalten ihren letzten Wert. Die zyklische Abfrage schreibt den Fehler nur beim ersten Fehlschlag in Folge ins Log; nach der nächsten erfolgreichen Abfrage ist die Instanz wieder aktiv (`102`).  
+Ist die Squeezebox nicht erreichbar oder schlägt die Anmeldung fehl, wechselt die Instanz in den Status `201` (Verbindung zum Gerät fehlgeschlagen). Die Statusvariablen behalten ihren letzten Wert. Die zyklische Abfrage schreibt den Fehler bei jedem Fehlschlag ins Log; nach der nächsten erfolgreichen Abfrage ist die Instanz wieder aktiv (`102`).  
 
 ## 5. Statusvariablen
 
@@ -128,7 +128,7 @@ Die Instanz besitzt keine bedienbaren Statusvariablen. Wenn eine `Squeezebox Bat
 
 ### 2. Spenden
 
-Die Library ist für die nicht kommerzielle Nutzung kostenlos, Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
+Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
 
 PayPal:  
 [![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](https://paypal.me/Nall4chan)  

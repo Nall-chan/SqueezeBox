@@ -48,16 +48,27 @@ class DeviceTest extends ModuleTestCase
         $this->assertSame([], $this->Errors);
     }
 
-    /** B34: Streams haben keine Position, Position2 ist dann nicht bedienbar. */
+    /**
+     * B34: Streams haben keine Position. Position2 bleibt bedienbar (ein Schieberegler ohne Aktion zeigt in der
+     * Kachel nur den Rohwert) und lehnt das Springen mit einer Meldung ab.
+     */
     public function testStreamHasNoPosition(): void
     {
         $Position2 = IPS_GetObjectIDByIdent('Position2', $this->iid);
+        $Message = 'Position can only be set for seekable tracks' . PHP_EOL;
         $this->receive($this->iid, '00%3A04%3A20%3A00%3A00%3A01 remote 0');
-        $this->assertSame(0, IPS_GetVariable($Position2)['VariableAction'], 'seekable, aber ohne Dauer');
+        $this->assertSame($this->iid, IPS_GetVariable($Position2)['VariableAction'], 'seekable, aber ohne Dauer');
+        foreach (['Position2', 'Position'] as $Ident) {
+            $this->call($this->iid, 'RequestAction', $Ident, 10);
+            $this->assertSame($Message, $this->Output, $Ident . ' ohne Dauer');
+        }
         $this->receive($this->iid, '00%3A04%3A20%3A00%3A00%3A01 duration 245');
         $this->receive($this->iid, '00%3A04%3A20%3A00%3A00%3A01 time 61');
         $this->assertSame(61, $this->values($this->iid)['Position']);
-        $this->assertNotSame(0, IPS_GetVariable($Position2)['VariableAction'], 'seekable mit Dauer');
+        $this->assertSame($this->iid, IPS_GetVariable($Position2)['VariableAction'], 'seekable mit Dauer');
+        // Durchsuchbar: Die Aktion wird ausgeführt, ohne Verbindung meldet nur noch das Senden.
+        $this->call($this->iid, 'RequestAction', 'Position2', 10);
+        $this->assertStringNotContainsString('seekable', $this->Output);
 
         $this->receive($this->iid, self::$Responses['statusStream']);
         $Values = $this->values($this->iid);
@@ -65,7 +76,9 @@ class DeviceTest extends ModuleTestCase
         $this->assertSame(0, $Values['Position']);
         $this->assertSame('00:00', $Values['PositionText']);
         $this->assertSame(0.0, $Values['Position2']);
-        $this->assertSame(0, IPS_GetVariable($Position2)['VariableAction']);
+        $this->assertSame($this->iid, IPS_GetVariable($Position2)['VariableAction']);
+        $this->call($this->iid, 'RequestAction', 'Position2', 10);
+        $this->assertSame($Message, $this->Output, 'Stream');
 
         $this->receive($this->iid, '00%3A04%3A20%3A00%3A00%3A01 time 30');
         $this->assertSame(0, $this->values($this->iid)['Position']);
@@ -155,9 +168,8 @@ class DeviceTest extends ModuleTestCase
             $this->call($this->iid, $Function, '', 'Queen', '');
             $this->assertNotContains('One search pattern is required', $this->Errors, $Function);
             $this->call($this->iid, $Function, '', '', '');
-            $this->assertContains('One search pattern is required', $this->Errors, $Function);
-            // E1: Öffentliche Funktionen geben keine Meldung per echo aus.
-            $this->assertSame('', $this->Output, $Function);
+            // Öffentliche Funktionen melden Fehler per echo.
+            $this->assertSame('One search pattern is required' . PHP_EOL, $this->Output, $Function);
         }
         $this->assertNoPhpErrors();
     }
@@ -198,18 +210,14 @@ class DeviceTest extends ModuleTestCase
         $this->assertNoPhpErrors();
     }
 
-    /** E1/E3: RequestAction zeigt die Meldung der Funktion genau einmal per echo an, ohne zusätzliche Notice. */
+    /** RequestAction zeigt die Meldung der Funktion genau einmal per echo an. */
     public function testRequestActionShowsMessageOnce(): void
     {
-        $this->Errors = [];
         $this->call($this->iid, 'RequestAction', 'Status', 9);
         $this->assertSame('Value invalid.' . PHP_EOL, $this->Output);
-        $this->assertSame([], $this->Errors);
-        // Ohne verbundenen Player meldet Play() 'Player not connected'; die allgemeine Meldung entfällt dann.
+        // Ohne verbundenen Player meldet SetVolume() genau eine Meldung.
         $this->call($this->iid, 'RequestAction', 'Volume', 20);
-        $this->assertStringNotContainsString('Error on Execute Action', $this->Output);
-        $this->assertNotSame('', $this->Output);
-        $this->assertSame([], $this->Errors);
+        $this->assertSame(1, substr_count($this->Output, PHP_EOL), $this->Output);
         $this->assertNoPhpErrors();
     }
 
@@ -318,16 +326,20 @@ class DeviceTest extends ModuleTestCase
         $this->assertNoPhpErrors();
     }
 
-    /** Index ist bei höchstens einem Titel nicht bedienbar. */
-    public function testIndexActionDependsOnTracks(): void
+    /** Index bleibt immer bedienbar; Werte außerhalb der Playlist lehnt die Aktion mit einer Meldung ab. */
+    public function testIndexActionRejectsOutOfRange(): void
     {
         $Index = IPS_GetObjectIDByIdent('Index', $this->iid);
         $this->receive($this->iid, '00%3A04%3A20%3A00%3A00%3A01 status - 1 subscribe%3A2 player_connected%3A1 power%3A1 mode%3Astop playlist_cur_index%3A0 playlist_tracks%3A1 id%3A-1 title%3AA');
         IPS_ApplyChanges($this->iid);
-        $this->assertSame(0, IPS_GetVariable($Index)['VariableAction']);
+        $this->assertSame($this->iid, IPS_GetVariable($Index)['VariableAction']);
+        $this->call($this->iid, 'RequestAction', 'Index', 2);
+        $this->assertSame('Index out of range.' . PHP_EOL, $this->Output);
         $this->receive($this->iid, '00%3A04%3A20%3A00%3A00%3A01 status - 1 subscribe%3A2 player_connected%3A1 power%3A1 mode%3Astop playlist_cur_index%3A0 playlist_tracks%3A5 id%3A-1 title%3AA');
         IPS_ApplyChanges($this->iid);
         $this->assertSame($this->iid, IPS_GetVariable($Index)['VariableAction']);
+        $this->call($this->iid, 'RequestAction', 'Index', 6);
+        $this->assertSame('Index out of range.' . PHP_EOL, $this->Output);
         $this->assertNoPhpErrors();
     }
 }

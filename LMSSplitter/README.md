@@ -28,6 +28,7 @@ Ermöglicht die Kommunikation von IPS mit dem CLI des Lyrion Music Servers.
   - [6. Alarm Playlisten](#6-alarm-playlisten)
   - [7. Favoriten](#7-favoriten)
   - [8. Radio \& Apps](#8-radio--apps)
+  - [9. Seitenweise Abfragen](#9-seitenweise-abfragen)
 - [8. Aktionen](#8-aktionen)
 - [9. Anhang](#9-anhang)
   - [1. Changelog](#1-changelog)
@@ -40,6 +41,7 @@ Ermöglicht die Kommunikation von IPS mit dem CLI des Lyrion Music Servers.
 - Auslesen von Datenbank Informationen.  
 - Auslesen und bearbeiten von Server-Playlisten.  
 - Laden von Server-Playlisten über das WebFront in einen (mehrere) Player.  
+- Eigene Kachel für die Kachel-Visualisierung: Datenbank, Server-Playlisten, Favoriten, Radios und Apps durchsuchen und auf einem oder mehreren Playern abspielen.    
 - Steuern des Scanner der Datenbank inkl. Darstellung des laufenden Modi vom Scanner.  
 
 ## 2. Voraussetzungen
@@ -111,7 +113,37 @@ Dabei synchronisiert der Splitter die ausgewählten Player über den LMS; besteh
 
 ### Kachel Visualisierung
 
-![Kachel Liste](imgs/tile_list.png)  
+Die Instanz hat eine eigene Kachel. Ihr Inhalt richtet sich nach der Größe der Kachel:  
+
+- Kleine Kacheln zeigen die Anzahl der verbundenen Player.  
+- Ab etwa 240 Punkten Höhe und maximiert erscheinen die Auswahl der Player und die beiden Reiter `Datenbank` und `Playlisten`. Je nach Bildschirmbreite sind das zwei bis drei Zeilen im Raster.  
+
+Die maximierte Darstellung der Kachel gibt es ab Symcon 9.1, davor erscheint sie nur im Raster.  
+
+![Kachel Splitter 1 × 1](imgs/tile_instance_1x1.png)  
+![Kachel Splitter 3 × 2](imgs/tile_instance_3x2.png)  
+![Kachel Splitter 7 × 4](imgs/tile_instance_7x4.png)  
+![Kachel Splitter maximiert](imgs/tile_instance_max.png)  
+
+**Player wählen**  
+
+- Oben stehen alle Player, die der LMS kennt und die eine Instanz in Symcon haben, mit dem Namen ihrer Instanz. Ein Klick wählt einen Player aus oder ab.  
+- Die Auswahl merkt sich der Browser, sie gilt also je Endgerät und ist unabhängig von der Statusvariable `Player wählen`.  
+- Sind mehrere Player gewählt, synchronisiert der Splitter sie beim Abspielen, Anhängen und Einfügen über den LMS: Der zuerst gewählte Player führt die Gruppe, nicht gewählte Player verlassen sie.  
+- Ohne gewählten Player meldet die Kachel `Kein Player gewählt`.  
+
+**Reiter Datenbank und Playlisten**  
+
+- Die Übersicht führt zu Interpreten, Alben, Titeln, Genres, Playlisten, Ordnern, Favoriten, Radios und Apps. Der Pfad über der Liste führt zurück. Der Reiter `Playlisten` zeigt direkt die Server-Playlisten.  
+- Das Suchfeld sucht in der Übersicht über die ganze Datenbank (Interpreten, Alben und Titel), innerhalb einer Liste nur in dieser. In den Menüs der Radios und Apps gibt es dieses Suchfeld nicht: Verlangt ein Eintrag dort eine Eingabe (z. B. die Suche einer App), zeigt die Kachel ein großes Eingabefeld und sucht erst nach `Enter` bzw. einem Klick auf die Schaltfläche dahinter.  
+- Ein Klick auf einen Eintrag ohne weitere Ebene fragt nach, ob er abgespielt (ersetzt die Playlist), angehängt oder als Nächstes eingefügt werden soll. `+` hängt einen Eintrag direkt an.  
+
+> [!NOTE]
+> Radios und Apps zeigen nur Einträge, wenn der LMS sie über seine Schnittstelle liefert. Das hängt von der Version des LMS und vom jeweiligen Plugin ab.  
+
+Über das Symbol oben rechts in der maximierten Kachel lässt sich weiterhin die Liste der Statusvariablen anzeigen:  
+
+![Kachel Liste](imgs/tile_list.png)    
 
 Die HTML-Box `Playlisten` erscheint in der Liste als Symbol zum Öffnen, als eigene Kachel sieht sie so aus:  
 ![Kachel Playlisten](imgs/tile_html.png)  
@@ -829,6 +861,89 @@ print_r(LMS_GetRadioOrAppDataEx(12345, 'search', '', 'Anime'));
 | Isaudio  |  bool  | true wenn es ein Audiofile ist                                |
 | Hasitems |  bool  | true wenn unterhalb des Eintrages noch Element vorhanden sind |
 
+### 9. Seitenweise Abfragen
+
+Symcon begrenzt die Rückgabe einer Instanz-Funktion auf 1 MB. Bei großen Datenbanken überschreiten Funktionen, die alle Einträge auf einmal liefern (z.B. `LMS_GetSongsByGenre`, `LMS_Search`, `LMS_GetDirectoryByIDRecursive`), diese Grenze oder die Wartezeit auf den LMS und liefern dann `false`.
+Die folgenden Funktionen liefern stattdessen einen Ausschnitt: `$Start` ist der Index des ersten Eintrags (ab 0), `$Count` die Anzahl der Einträge (1 bis 500).
+
+```php
+array LMS_GetArtistsPage(int $InstanzID, string $Search, int $Start, int $Count)
+array LMS_GetGenresPage(int $InstanzID, string $Search, int $Start, int $Count)
+array LMS_GetAlbumsPage(int $InstanzID, int $ArtistId, string $Search, int $Start, int $Count)
+array LMS_GetSongsPage(int $InstanzID, int $GenreId, int $ArtistId, int $AlbumId, string $Search, int $Start, int $Count)
+array LMS_GetPlaylistsPage(int $InstanzID, string $Search, int $Start, int $Count)
+array LMS_GetPlaylistPage(int $InstanzID, int $PlaylistId, int $Start, int $Count)
+array LMS_GetDirectoryPage(int $InstanzID, int $FolderID, int $Start, int $Count)
+array LMS_GetFavoritesPage(int $InstanzID, string $FavoriteID, int $Start, int $Count)
+array LMS_GetRadioOrAppDataPage(int $InstanzID, string $Cmd, string $FolderID, string $Search, int $Start, int $Count)
+```
+
+`$Search` schränkt auf Einträge mit diesem Suchbegriff ein, ein leerer String liefert alle.
+Die IDs `$ArtistId`, `$GenreId` und `$AlbumId` sind Filter und lassen sich kombinieren, `0` bedeutet ohne Filter. Mit `$AlbumId` sind die Titel nach Titelnummer sortiert.
+`$FolderID` `0` bzw. `$FavoriteID` und `$FolderID` als leerer String liefern die oberste Ebene.
+Im Fehlerfall wird `false` zurückgegeben.
+
+**Array:**
+
+| Index |  Typ  | Beschreibung                                                    |
+| :---: | :---: | :-------------------------------------------------------------- |
+| Start |  int  | Index des ersten Eintrags                                       |
+| Total |  int  | Anzahl aller Einträge im LMS, die zur Abfrage passen            |
+| Items | array | Liste der Einträge dieses Ausschnitts in der Reihenfolge des LMS |
+
+Ist `Start` plus die Anzahl der Einträge in `Items` kleiner als `Total`, gibt es weitere Einträge.
+
+**Felder der Einträge in `Items`:**
+
+|          Funktion           | Felder                                                                 |
+| :-------------------------: | :--------------------------------------------------------------------- |
+|     LMS_GetArtistsPage      | Id, Artist                                                             |
+|      LMS_GetGenresPage      | Id, Genre                                                              |
+|      LMS_GetAlbumsPage      | Id, Album, Year, Artist, Artist_id, Artwork_track_id                   |
+|      LMS_GetSongsPage       | wie LMS_GetSongInfoBy*                                                 |
+|    LMS_GetPlaylistsPage     | Id, Playlist, Url (ohne Anzahl und Dauer der Titel)                    |
+|     LMS_GetPlaylistPage     | wie LMS_GetSongInfoBy*, dazu Index (Position in der Playlist ab 0)     |
+|    LMS_GetDirectoryPage     | Id, Filename, Type, Coverid, Url                                       |
+|    LMS_GetFavoritesPage     | Id, Name, Type, Image, Url, Isaudio, Hasitems                          |
+|  LMS_GetRadioOrAppDataPage  | Id, Name, Type, Image, Url, Isaudio, Hasitems                          |
+
+**Beispiel:**
+
+```php
+// Alle Titel eines Genres in Schritten von 200 lesen
+$Start = 0;
+do {
+    $Page = LMS_GetSongsPage(12345, 521, 0, 0, '', $Start, 200);
+    if ($Page === false) {
+        break;
+    }
+    foreach ($Page['Items'] as $Song) {
+        echo $Song['Artist'] . ' - ' . $Song['Title'] . PHP_EOL;
+    }
+    $Start += count($Page['Items']);
+} while ((count($Page['Items']) > 0) && ($Start < $Page['Total']));
+```
+
+---
+
+```php
+array LMS_SearchPage(int $InstanzID, string $Value, int $Start, int $Count)
+```
+
+Sucht nach dem in `$Value` übergebenen String in der Datenbank des LMS.
+`$Start` und `$Count` gelten für jede Kategorie einzeln.
+Im Fehlerfall wird `false` zurückgegeben.
+
+**Array:**
+
+|    Index     |  Typ  | Beschreibung                                                        |
+| :----------: | :---: | :------------------------------------------------------------------ |
+|    Start     |  int  | Index des ersten Eintrags je Kategorie                              |
+|    Total     |  int  | Anzahl aller Treffer                                                |
+| Contributors | array | `Total` (Treffer) und `Items` (Liste mit Contributor_id, Contributor) |
+|    Albums    | array | `Total` (Treffer) und `Items` (Liste mit Album_id, Album)           |
+|    Tracks    | array | `Total` (Treffer) und `Items` (Liste mit Track_id, Track)           |
+
 ## 8. Aktionen  
 
 **Grundsätzlich können alle bedienbaren Statusvariablen als Ziel einer [`Aktion`](https://www.symcon.de/service/dokumentation/konzepte/automationen/ablaufplaene/aktionen/) mit `Auf Wert schalten` angesteuert werden, so dass hier keine speziellen Aktionen benutzt werden müssen.**
@@ -845,7 +960,7 @@ Wenn so eine Instanz als Ziel einer Aktion ausgewählt wurde, stehen folgende Ak
 
 ### 2. Spenden
 
-Die Library ist für die nicht kommerzielle Nutzung kostenlos, Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
+Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
 
 PayPal:  
 [![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](https://paypal.me/Nall4chan)  

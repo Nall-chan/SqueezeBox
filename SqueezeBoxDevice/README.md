@@ -136,17 +136,27 @@ Variablen, die nur mit einer Option aus [4. Einrichten](#4-einrichten-der-instan
 | Dauer als Text           |    string    | DurationText   | Optional, abgekündigt. Dauer als Text.                                                                                                   |
 | Spielzeit                |   integer    | Position       | Aktuelle Position im Titel in Sekunden (Werteingabe mit Suffix `sek`). Bedienbar; bei nicht durchsuchbaren Titeln (Streams) meldet die Aktion einen Fehler. |
 | Spielzeit als Text       |    string    | PositionText   | Optional, abgekündigt. Aktuelle Position als Text.                                                                                       |
-| Position                 |    float     | Position2      | Aktuelle Position im Titel in Prozent. Bei Streams `0` und nicht bedienbar.                                                              |
+| Position                 |    float     | Position2      | Aktuelle Position im Titel in Prozent. Bedienbar; bei nicht durchsuchbaren Titeln (Streams) `0`, die Aktion meldet dann einen Fehler.    |
 | Signalstärke             |   integer    | Signalstrength | Optional. WLAN-Signalstärke des Players.                                                                                                 |
 | Einschlaftimer           |   integer    | SleepTimer     | Optional. Einschlaftimer in Sekunden (`0` bis `5400` in Minutenschritten, `0` = aus).                                                    |
 | Ausschalten in           |   integer    | SleepTimeout   | Optional. Restzeit bis zum Ausschalten in Sekunden.                                                                                      |
 | Laufzeit                 |   integer    | TotalRuntime   | Optional. Gesamtlaufzeit der Playlist in Sekunden.                                                                                       |
-| Playlist                 |    string    | TilePlaylist   | Optional. Playlist für die Media-Kachel der Kachel-Visualisierung (Darstellung `~Playlist`); Auswahl eines Eintrags springt dorthin.     |
+| Playlist                 |    string    | TilePlaylist   | Optional. Playlist für die Media-Kachel der Kachel-Visualisierung; Auswahl eines Eintrags springt dorthin.                               |
 | Playlist                 |    string    | HTMLPlaylist   | Optional. HTML-Box mit der Playlist; ein Klick auf einen Titel springt dorthin.                                                          |
 | Cover                    | Medienobjekt | CoverIMG       | Cover des aktuellen Titels.                                                                                                              |
 
+Folgende Profile werden genutzt:  
+
+| Ident        | Profil                  |
+| :----------- | :---------------------- |
+| Status       | `~PlaybackPreviousNext` |
+| Repeat       | `~Repeat`               |
+| Title        | `~Song`                 |
+| Artist       | `~Artist`               |
+| TilePlaylist | `~Playlist`             |
+
 > [!IMPORTANT]
-> Die Werte von `Status` und `Wiederholen` entsprechen den Symcon-Darstellungen `~PlaybackPreviousNext` und `~Repeat`, nicht den Werten des LMS. Bei `Wiederholen` sind `1` und `2` gegenüber dem LMS (und `LSQ_SetRepeat`) vertauscht.
+> Die Werte von `Status` und `Wiederholen` entsprechen den Symcon-Profilen `~PlaybackPreviousNext` und `~Repeat`, nicht den Werten des LMS. Bei `Wiederholen` sind `1` und `2` gegenüber dem LMS (und `LSQ_SetRepeat`) vertauscht.
 
 > [!NOTE]
 > Wurde eine Instanz vor Version 4.10 angelegt, kann es noch die Variable `SleepTimeout (old)` (Ident `SleepTimeoutOld`, String) geben. Sie wird nicht mehr beschrieben und kann gelöscht werden.
@@ -921,7 +931,7 @@ Wenn so eine Instanz als Ziel einer Aktion ausgewählt wurde, stehen folgende Ak
 
 ### 2. Spenden
 
-Die Library ist für die nicht kommerzielle Nutzung kostenlos, Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
+Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
 
 PayPal:  
 [![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](https://paypal.me/Nall4chan)  

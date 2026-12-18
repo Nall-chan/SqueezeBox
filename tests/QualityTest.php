@@ -16,7 +16,7 @@ class QualityTest extends TestCase
     private const UntranslatedPattern = '/^\d+x\d+px$/';
 
     /** Libs, deren Translate()-Texte ein Modul verwendet, wenn es die Datei einbindet. */
-    private const Libs = ['libs/SqueezeBoxClass.php', 'libs/LMSSocket.php', 'libs/ActionErrorHandler.php', 'libs/SqueezeBoxAlarmClass.php'];
+    private const Libs = ['libs/SqueezeBoxClass.php', 'libs/LMSSocket.php', 'libs/MessageHelper.php', 'libs/SqueezeBoxAlarmClass.php', 'libs/SqueezeBoxPages.php', 'libs/SqueezeBoxTile.php', 'libs/SqueezeBoxTileBrowser.php', 'libs/SqueezeBoxTileLibrary.php'];
 
     /** Zuordnung der Konstanten-Klassen zu den Darstellungen aus tests/fixtures/presentations.json. */
     private const PresentationClasses = [

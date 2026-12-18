@@ -183,7 +183,7 @@ class SqueezeboxBattery extends IPSModuleStrict
             \SqueezeBox\Battery\Variables::SysVoltage,
             $this->Translate('Device voltage'),
             [
-                \SqueezeBox\Presentation::Icon                => 'Electricity',
+                \SqueezeBox\Presentation::Icon                => 'bolt',
                 \SqueezeBox\Presentation::Type                => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
                 \SqueezeBox\Presentation\Value::Min           => 0,
                 \SqueezeBox\Presentation\Value::Max           => 0,
@@ -201,7 +201,7 @@ class SqueezeboxBattery extends IPSModuleStrict
             \SqueezeBox\Battery\Variables::WallVoltage,
             $this->Translate('Line voltage'),
             [
-                \SqueezeBox\Presentation::Icon                => 'Electricity',
+                \SqueezeBox\Presentation::Icon                => 'bolt',
                 \SqueezeBox\Presentation::Type                => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
                 \SqueezeBox\Presentation\Value::Min           => 0,
                 \SqueezeBox\Presentation\Value::Max           => 0,
@@ -219,7 +219,7 @@ class SqueezeboxBattery extends IPSModuleStrict
             \SqueezeBox\Battery\Variables::ChargeState,
             $this->Translate('Charge state'),
             [
-                \SqueezeBox\Presentation::Icon                => 'Battery',
+                \SqueezeBox\Presentation::Icon                => 'battery-half',
                 \SqueezeBox\Presentation::Type                => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
                 \SqueezeBox\Presentation\Value::Min           => 1,
                 \SqueezeBox\Presentation\Value::Max           => 35,
@@ -342,7 +342,7 @@ class SqueezeboxBattery extends IPSModuleStrict
             \SqueezeBox\Battery\Variables::BatteryLevel,
             $this->Translate('Battery level'),
             [
-                \SqueezeBox\Presentation::Icon                => 'Battery',
+                \SqueezeBox\Presentation::Icon                => 'battery-half',
                 \SqueezeBox\Presentation::Type                => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
                 \SqueezeBox\Presentation\Value::Min           => 0,
                 \SqueezeBox\Presentation\Value::Max           => 1,
@@ -360,7 +360,7 @@ class SqueezeboxBattery extends IPSModuleStrict
             \SqueezeBox\Battery\Variables::BatteryTemperature,
             $this->Translate('Battery temperature'),
             [
-                \SqueezeBox\Presentation::Icon                => 'Temperature',
+                \SqueezeBox\Presentation::Icon                => 'temperature-half',
                 \SqueezeBox\Presentation::Type                => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
                 \SqueezeBox\Presentation\Value::Min           => -30,
                 \SqueezeBox\Presentation\Value::Max           => 70,
@@ -378,7 +378,7 @@ class SqueezeboxBattery extends IPSModuleStrict
             \SqueezeBox\Battery\Variables::BatteryVoltage,
             $this->Translate('Battery voltage total'),
             [
-                \SqueezeBox\Presentation::Icon                => 'Electricity',
+                \SqueezeBox\Presentation::Icon                => 'bolt',
                 \SqueezeBox\Presentation::Type                => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
                 \SqueezeBox\Presentation\Value::Min           => 0,
                 \SqueezeBox\Presentation\Value::Max           => 0,
@@ -396,7 +396,7 @@ class SqueezeboxBattery extends IPSModuleStrict
             \SqueezeBox\Battery\Variables::BatteryVMon1,
             $this->Translate('Battery voltage 1'),
             [
-                \SqueezeBox\Presentation::Icon                => 'Electricity',
+                \SqueezeBox\Presentation::Icon                => 'bolt',
                 \SqueezeBox\Presentation::Type                => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
                 \SqueezeBox\Presentation\Value::Min           => 0,
                 \SqueezeBox\Presentation\Value::Max           => 0,
@@ -414,7 +414,7 @@ class SqueezeboxBattery extends IPSModuleStrict
             \SqueezeBox\Battery\Variables::BatteryVMon2,
             $this->Translate('Battery voltage 2'),
             [
-                \SqueezeBox\Presentation::Icon                => 'Electricity',
+                \SqueezeBox\Presentation::Icon                => 'bolt',
                 \SqueezeBox\Presentation::Type                => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
                 \SqueezeBox\Presentation\Value::Min           => 0,
                 \SqueezeBox\Presentation\Value::Max           => 0,
@@ -432,7 +432,7 @@ class SqueezeboxBattery extends IPSModuleStrict
             \SqueezeBox\Battery\Variables::BatteryCapacity,
             $this->Translate('Battery capacity'),
             [
-                \SqueezeBox\Presentation::Icon                => 'Intensity',
+                \SqueezeBox\Presentation::Icon                => 'gauge',
                 \SqueezeBox\Presentation::Type                => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
                 \SqueezeBox\Presentation\Value::Min           => 0,
                 \SqueezeBox\Presentation\Value::Max           => 0,
@@ -511,11 +511,12 @@ class SqueezeboxBattery extends IPSModuleStrict
     public function RequestState(): bool
     {
         if (!$this->ReadPropertyBoolean(\SqueezeBox\Battery\Property::Active)) {
+            echo $this->Translate('Instance inactive.') . PHP_EOL;
             return false;
         }
         $Error = $this->ReadBatteryState();
         if ($Error !== '') {
-            trigger_error($Error, E_USER_NOTICE);
+            echo $Error . PHP_EOL;
             return false;
         }
         return true;
@@ -523,7 +524,7 @@ class SqueezeboxBattery extends IPSModuleStrict
 
     /**
      * RequestAction
-     * Nur für den Timer: Ein Fehler wird beim ersten Fehlschlag in Folge geloggt, danach nur über den Status angezeigt.
+     * Nur für den Timer: Jeder Fehlschlag wird gemeldet und landet damit im Log.
      *
      * @param  string $Ident
      * @param  mixed $Value
@@ -532,16 +533,15 @@ class SqueezeboxBattery extends IPSModuleStrict
     public function RequestAction(string $Ident, mixed $Value): void
     {
         if ($Ident != 'RequestState') {
-            trigger_error($this->Translate('Invalid Ident'), E_USER_NOTICE);
+            echo $this->Translate('Invalid Ident') . PHP_EOL;
             return;
         }
         if (!$this->ReadPropertyBoolean(\SqueezeBox\Battery\Property::Active)) {
             return;
         }
-        $WasFailed = ($this->GetStatus() == IS_EBASE + 1);
         $Error = $this->ReadBatteryState();
-        if (($Error !== '') && !$WasFailed) {
-            $this->LogMessage($Error, KL_WARNING);
+        if ($Error !== '') {
+            echo $Error . PHP_EOL;
         }
     }
 

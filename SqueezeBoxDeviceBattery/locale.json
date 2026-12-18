@@ -3,6 +3,7 @@
         "de": {
             "Connection to device failed.": "Verbindung zum Gerät fehlgeschlagen.",
             "Connection to %s failed.": "Verbindung zu %s fehlgeschlagen.",
+            "Instance inactive.": "Instanz inaktiv.",
             "Invalid Ident": "Ungültiger Ident",
             "Host": "Host",
             "Squeezebox Battery": "Squeezebox Batterie",
@@ -40,7 +41,7 @@
             "charging": "wird geladen",
             "load cycle wait state": "Ladezyklus pausiert",
             "warning": "Warnung",
-            "This module is free for non-commercial use,\r\nDonations in support of the author are accepted here:": "Dieses Modul ist für die nicht kommerzielle Nutzung kostenlos,\r\nSchenkungen als Unterstützung für den Autor werden hier akzeptiert:"
+            "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:"
         }
     }
 }

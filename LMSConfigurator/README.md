@@ -57,6 +57,8 @@ Ist der Splitter korrekt verbunden, wird beim öffnen des Konfigurator folgenden
 Über das selektieren eines Eintrages in der Tabelle und betätigen des dazugehörigen `Erstellen` Button,  
 können alle Instanzen in IPS angelegt werden.  
 
+Der Abschnitt `Playlisten` legt je Player eine [Squeezebox Playlist](../SqueezeBoxPlaylist/README.md) Instanz an, welche die Playlist des Players als eigene Kachel in der Kachel-Visualisierung darstellt.  
+
 ## 5. Statusvariablen
 
 Der Konfigurator besitzt keine Statusvariablen.  
@@ -81,7 +83,7 @@ Der Konfigurator unterstützt keine Aktionen.
 
 ### 2. Spenden
 
-Die Library ist für die nicht kommerzielle Nutzung kostenlos, Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
+Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
 
  PayPal:  
 [![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](https://paypal.me/Nall4chan)  

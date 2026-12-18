@@ -17,12 +17,13 @@ abstract class ModuleTestCase extends TestCase
     public const DeviceID = '{118189F9-DC7E-4DF4-80E1-9A4DF0882DD7}';
     public const AlarmID = '{E7423083-3502-42C8-B244-2852D0BE41D4}';
     public const BatteryID = '{718158BB-B247-4A71-9440-9C2FF1378752}';
+    public const PlaylistID = '{5780562C-08A3-4AE3-A355-7FC644BC2259}';
     public const SendToChild = '{CB5950B3-593C-4126-9F0F-8655A3944419}';
 
     /** Testadresse eines Players (anonymisiert). */
     public const PlayerAddress = '00:04:20:00:00:01';
 
-    /** @var string[] Während des Tests aufgelaufene Meldungen per trigger_error. */
+    /** @var string[] Meldungen (echo, je Zeile eine) aller Aufrufe über call() seit dem letzten Leeren. */
     protected array $Errors = [];
 
     /** @var string[] Während des Tests aufgelaufene PHP-Fehler (Warnings, Notices, Deprecations). */
@@ -53,11 +54,8 @@ abstract class ModuleTestCase extends TestCase
             if (!(error_reporting() & $errno)) {
                 return true;
             }
-            if ($errno & (E_USER_NOTICE | E_USER_WARNING | E_USER_ERROR)) {
-                $this->Errors[] = $errstr;
-            } else {
-                $this->PhpErrors[] = $errstr . ' (' . basename(dirname($errfile)) . '/' . basename($errfile) . ':' . $errline . ')';
-            }
+            // Module melden Fehler nur per echo; auch trigger_error ist deshalb ein PHP-Fehler.
+            $this->PhpErrors[] = $errstr . ' (' . basename(dirname($errfile)) . '/' . basename($errfile) . ':' . $errline . ')';
             return true;
         });
         parent::setUp();
@@ -126,7 +124,7 @@ abstract class ModuleTestCase extends TestCase
     }
 
     /**
-     * Ruft eine öffentliche Methode der Instanz auf und schneidet Ausgaben mit.
+     * Ruft eine öffentliche Methode der Instanz auf und schneidet Ausgaben mit (Output, zeilenweise in Errors).
      *
      * @return mixed Rückgabewert der Methode.
      */
@@ -137,6 +135,11 @@ abstract class ModuleTestCase extends TestCase
             return IPS\InstanceManager::getInstanceInterface($InstanceID)->$Method(...$Params);
         } finally {
             $this->Output = (string) ob_get_clean();
+            foreach (preg_split('/\R/', $this->Output) as $Line) {
+                if ($Line !== '') {
+                    $this->Errors[] = $Line;
+                }
+            }
         }
     }
 

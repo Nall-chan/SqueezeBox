@@ -13,6 +13,7 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/../libs/DebugHelper.php';  // diverse Klassen
 require_once __DIR__ . '/../libs/SqueezeBoxClass.php';  // diverse Klassen
+require_once __DIR__ . '/../libs/MessageHelper.php';  // Fehlermeldungen
 eval('declare(strict_types=1);namespace LyrionMusicServerConfigurator {?>' . file_get_contents(__DIR__ . '/../libs/helper/BufferHelper.php') . '}');
 eval('declare(strict_types=1);namespace LyrionMusicServerConfigurator {?>' . file_get_contents(__DIR__ . '/../libs/helper/ParentIOHelper.php') . '}');
 
@@ -34,6 +35,7 @@ eval('declare(strict_types=1);namespace LyrionMusicServerConfigurator {?>' . fil
 class LyrionMusicServerConfigurator extends IPSModuleStrict
 {
     use \SqueezeBox\DebugHelper,
+        \SqueezeBox\MessageHelper,
         \LyrionMusicServerConfigurator\BufferHelper,
         \LyrionMusicServerConfigurator\InstanceStatus {
             \LyrionMusicServerConfigurator\InstanceStatus::MessageSink as IOMessageSink;
@@ -90,7 +92,8 @@ class LyrionMusicServerConfigurator extends IPSModuleStrict
         if (!IPS_InstanceExists($this->InstanceID)) {
             return;
         }
-        if (IPS_InstanceExists($SenderID)) {
+        // Vor KR_READY sind fremde Instanzen nicht lesbar (RegisterParent liest den Host des IO); KernelReady holt es nach.
+        if (IPS_InstanceExists($SenderID) && (IPS_GetKernelRunlevel() == KR_READY)) {
             $this->IOMessageSink($TimeStamp, $SenderID, $Message, $Data);
         }
         switch ($Message) {
@@ -149,6 +152,8 @@ class LyrionMusicServerConfigurator extends IPSModuleStrict
         $this->SendDebug('IPS Alarms', $InstanceIDListAlarms, 0);
         $InstanceIDListBattery = $this->GetInstanceList(\SqueezeBox\GUID::Battery, \SqueezeBox\Battery\Property::Address);
         $this->SendDebug('IPS Battery', $InstanceIDListBattery, 0);
+        $InstanceIDListPlaylists = $this->GetInstanceList(\SqueezeBox\GUID::Playlist, \SqueezeBox\Playlist\Property::Address);
+        $this->SendDebug('IPS Playlists', $InstanceIDListPlaylists, 0);
         $PlayerValues = [];
         foreach ($FoundPlayers as $Address => $Device) {
             $InstanceID = array_search($Address, $InstanceIDListPlayers);
@@ -257,6 +262,42 @@ class LyrionMusicServerConfigurator extends IPSModuleStrict
                 'location'   => IPS_GetLocation($InstanceID)
             ];
         }
+        // Jeder Player hat eine Playlist
+        $PlaylistValues = [];
+        foreach ($FoundPlayers as $Address => $Device) {
+            $InstanceID = array_search($Address, $InstanceIDListPlaylists);
+            if ($InstanceID !== false) {
+                $AddValue = [
+                    'instanceID' => $InstanceID,
+                    'name'       => IPS_GetName($InstanceID),
+                    'address'    => $Address,
+                    'location'   => IPS_GetLocation($InstanceID)
+                ];
+                unset($InstanceIDListPlaylists[$InstanceID]);
+            } else {
+                $AddValue = [
+                    'instanceID' => 0,
+                    'name'       => $this->Translate('Playlist') . ' ' . $Device['name'],
+                    'address'    => $Address,
+                    'location'   => ''
+                ];
+            }
+            $AddValue['create'] = [
+                'moduleID'      => \SqueezeBox\GUID::Playlist,
+                'configuration' => [
+                    \SqueezeBox\Playlist\Property::Address => $Address
+                ]
+            ];
+            $PlaylistValues[] = $AddValue;
+        }
+        foreach ($InstanceIDListPlaylists as $InstanceID => $Address) {
+            $PlaylistValues[] = [
+                'instanceID' => $InstanceID,
+                'name'       => IPS_GetName($InstanceID),
+                'address'    => $Address,
+                'location'   => IPS_GetLocation($InstanceID)
+            ];
+        }
 
         $Form['actions'][0]['items'][0]['values'] = $PlayerValues;
         $Form['actions'][0]['items'][0]['rowCount'] = count($PlayerValues) - 1;
@@ -264,6 +305,8 @@ class LyrionMusicServerConfigurator extends IPSModuleStrict
         $Form['actions'][1]['items'][0]['rowCount'] = count($AlarmValues) - 1;
         $Form['actions'][2]['items'][0]['values'] = $BatteryValues;
         $Form['actions'][2]['items'][0]['rowCount'] = count($BatteryValues) - 1;
+        $Form['actions'][3]['items'][0]['values'] = $PlaylistValues;
+        $Form['actions'][3]['items'][0]['rowCount'] = count($PlaylistValues) - 1;
         $this->SendDebug('FORM', json_encode($Form), 0);
         $this->SendDebug('FORM', json_last_error_msg(), 0);
         return json_encode($Form);
@@ -429,7 +472,7 @@ class LyrionMusicServerConfigurator extends IPSModuleStrict
     {
         try {
             $JSONData = $LMSData->ToJSONString();
-            $answer = @$this->SendDataToParent($JSONData);
+            $answer = $this->Quiet(fn () => $this->SendDataToParent($JSONData));
             if ($answer === '') {
                 return null;
             }
@@ -440,7 +483,8 @@ class LyrionMusicServerConfigurator extends IPSModuleStrict
             $LMSData->Data = $result->Data;
             return $LMSData;
         } catch (\Throwable $exc) {
-            trigger_error($exc->getMessage(), E_USER_NOTICE);
+            // Kein echo: Die Funktion läuft beim Aufbau des Formulars, das den Fehler selbst anzeigt.
+            $this->SendDebug('Send', $exc->getMessage(), 0);
             return null;
         }
     }
